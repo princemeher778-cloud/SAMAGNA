@@ -15,7 +15,6 @@ import {
 import { SamagnaLogo } from "@/components/brand/SamagnaLogo";
 import { useAuthPreview } from "@/components/auth/AuthPreviewProvider";
 import { getCommunityById, getDashboardPathForRole, ROLE_DEFINITIONS } from "@/data/roles";
-import { clearDemoPreviewCookie } from "@/lib/auth/demo-preview";
 import type { UserRole } from "@/types/auth";
 
 interface AppDashboardShellProps {
@@ -55,7 +54,6 @@ export function AppDashboardShell({
     : "/onboarding";
 
   const handleLogout = async () => {
-    clearDemoPreviewCookie();
     try {
       await fetch("/api/auth/logout", { method: "POST" });
     } finally {

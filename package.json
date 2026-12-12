@@ -14,6 +14,7 @@
     "db:migrate:status": "prisma migrate status",
     "db:migrate:deploy": "prisma migrate deploy",
     "db:check": "tsx scripts/check-db.ts",
+    "db:seed:demo": "tsx prisma/seed-demo.ts",
     "test": "vitest run"
   },
   "dependencies": {
@@ -21,10 +22,13 @@
     "@prisma/client": "^7.0.0",
     "@supabase/ssr": "^0.12.7",
     "@supabase/supabase-js": "^2.49.1",
+    "dexie": "^4.4.7",
     "dotenv": "^16.4.7",
     "lucide-react": "^1.91.0",
     "next": "16.5.1",
+    "pdf-lib": "^1.17.1",
     "pg": "^8.13.1",
+    "qrcode": "^1.5.4",
     "react": "19.3.1",
     "react-dom": "19.3.1",
     "zod": "^4.6.7"
@@ -33,6 +37,7 @@
     "@tailwindcss/turbopack": "4.3.3",
     "@types/node": "^22.10.0",
     "@types/pg": "^8.11.10",
+    "@types/qrcode": "^1.5.6",
     "@types/react": "^19",
     "@types/react-dom": "^19",
     "eslint": "^10",

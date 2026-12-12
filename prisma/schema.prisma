@@ -46,6 +46,11 @@ model IamUser {
   buyerProfile         MarketplaceBuyer?
   dashboardPreference  DashboardUserPreference?
   filterPresets        DashboardFilterPreset[]
+  roleRequests         IamRoleRequest[]        @relation("RoleRequestApplicant")
+  reviewedRoleRequests IamRoleRequest[]        @relation("RoleRequestReviewer")
+  submittedPickups     ProducePickupRequest[]  @relation("PickupSubmittedBy")
+  assignedPickups      ProducePickupRequest[]  @relation("PickupAssignedStaff")
+  cancelledPickups     ProducePickupRequest[]  @relation("PickupCancelledBy")
 
   @@map("iam_users")
 }
@@ -67,6 +72,7 @@ model IamRole {
 
   permissions     IamRolePermission[]
   userAssignments IamUserRoleAssignment[]
+  roleRequests    IamRoleRequest[]
 
   @@map("iam_roles")
 }
@@ -220,6 +226,75 @@ model IamLoginAuditEvent {
   @@map("iam_login_audit_events")
 }
 
+model IamRoleRequest {
+  id                     String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  requestCode            String    @unique @map("request_code") @db.VarChar(32)
+  userId                 String    @map("user_id") @db.Uuid
+  requestedRoleId        String    @map("requested_role_id") @db.Uuid
+  requestedScopeType     String    @map("requested_scope_type") @db.VarChar(32)
+  requestedScopeEntityId String?   @map("requested_scope_entity_id") @db.Uuid
+  communityCategory      String?   @map("community_category") @db.VarChar(64)
+  organisationName       String?   @map("organisation_name") @db.VarChar(200)
+  justification          String
+  status                 String    @default("PENDING") @db.VarChar(32)
+  reviewedByUserId       String?   @map("reviewed_by_user_id") @db.Uuid
+  reviewedAt             DateTime? @map("reviewed_at") @db.Timestamptz(6)
+  rejectionReason        String?   @map("rejection_reason")
+  reviewerNotes          String?   @map("reviewer_notes")
+  resultingAssignmentId  String?   @map("resulting_assignment_id") @db.Uuid
+  createdAt              DateTime  @default(dbgenerated("timezone('UTC', now())")) @map("created_at") @db.Timestamptz(6)
+  updatedAt              DateTime  @default(dbgenerated("timezone('UTC', now())")) @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  applicant     IamUser  @relation("RoleRequestApplicant", fields: [userId], references: [id], onDelete: Cascade)
+  reviewer      IamUser? @relation("RoleRequestReviewer", fields: [reviewedByUserId], references: [id], onDelete: SetNull)
+  requestedRole IamRole  @relation(fields: [requestedRoleId], references: [id], onDelete: Restrict)
+
+  @@index([status, createdAt(sort: Desc)], map: "idx_iam_role_requests_status_created")
+  @@index([userId, createdAt(sort: Desc)], map: "idx_iam_role_requests_user")
+  @@map("iam_role_requests")
+}
+
+model ProducePickupRequest {
+  id                     String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  requestCode            String    @unique @map("request_code") @db.VarChar(32)
+  idempotencyKey         String    @unique @map("idempotency_key") @db.VarChar(128)
+  collectorId            String    @map("collector_id") @db.Uuid
+  submittedByUserId      String    @map("submitted_by_user_id") @db.Uuid
+  communityId            String    @map("community_id") @db.Uuid
+  centreId               String    @map("centre_id") @db.Uuid
+  productId              String    @map("product_id") @db.Uuid
+  requestedQuantityGrams BigInt    @map("requested_quantity_grams")
+  preferredPickupDate    DateTime  @map("preferred_pickup_date") @db.Date
+  preferredWindow        String    @default("ANYTIME") @map("preferred_window") @db.VarChar(32)
+  notes                  String?
+  photoStoragePath       String?   @map("photo_storage_path")
+  status                 String    @default("SUBMITTED") @db.VarChar(32)
+  assignedStaffUserId    String?   @map("assigned_staff_user_id") @db.Uuid
+  scheduledFor           DateTime? @map("scheduled_for") @db.Timestamptz(6)
+  arrivedAt              DateTime? @map("arrived_at") @db.Timestamptz(6)
+  completedAt            DateTime? @map("completed_at") @db.Timestamptz(6)
+  cancelledAt            DateTime? @map("cancelled_at") @db.Timestamptz(6)
+  cancelledByUserId      String?   @map("cancelled_by_user_id") @db.Uuid
+  cancellationReason     String?   @map("cancellation_reason")
+  linkedCollectionId     String?   @map("linked_collection_id") @db.Uuid
+  createdAt              DateTime  @default(dbgenerated("timezone('UTC', now())")) @map("created_at") @db.Timestamptz(6)
+  updatedAt              DateTime  @default(dbgenerated("timezone('UTC', now())")) @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  collector        CommunityCollector  @relation(fields: [collectorId], references: [id], onDelete: Restrict)
+  submittedBy      IamUser             @relation("PickupSubmittedBy", fields: [submittedByUserId], references: [id], onDelete: Restrict)
+  community        GeoCommunity        @relation(fields: [communityId], references: [id], onDelete: Restrict)
+  centre           GeoCollectionCentre @relation(fields: [centreId], references: [id], onDelete: Restrict)
+  product          ProduceProduct      @relation(fields: [productId], references: [id], onDelete: Restrict)
+  assignedStaff    IamUser?            @relation("PickupAssignedStaff", fields: [assignedStaffUserId], references: [id], onDelete: SetNull)
+  cancelledBy      IamUser?            @relation("PickupCancelledBy", fields: [cancelledByUserId], references: [id], onDelete: SetNull)
+  linkedCollection ProduceCollection?  @relation(fields: [linkedCollectionId], references: [id], onDelete: SetNull)
+
+  @@index([collectorId, createdAt(sort: Desc)], map: "idx_pickup_requests_collector_created")
+  @@index([communityId, status, createdAt(sort: Desc)], map: "idx_pickup_requests_community_status")
+  @@index([centreId, status, preferredPickupDate], map: "idx_pickup_requests_centre_status")
+  @@map("produce_pickup_requests")
+}
+
 // ==============================================================================
 // 2. GEO — Geography & Organisations (geo_)
 // ==============================================================================
@@ -282,6 +357,7 @@ model GeoCommunity {
   collectors      CommunityCollector[]
   shgs            CommunityShg[]
   representatives CommunityRepresentative[]
+  pickupRequests  ProducePickupRequest[]
 
   @@index([blockId], map: "idx_geo_communities_block")
   @@map("geo_communities")
@@ -343,6 +419,7 @@ model GeoCollectionCentre {
   batches            ProduceBatch[]
   qualityInspections QualityInspection[]
   originShipments    LogisticsShipment[]
+  pickupRequests     ProducePickupRequest[]
 
   @@index([blockId], map: "idx_geo_centres_block")
   @@map("geo_collection_centres")
@@ -414,6 +491,7 @@ model CommunityCollector {
   entitlements      FinanceCollectorEntitlement[]
   payoutRequests    FinancePayoutRequest[]
   grievances        GrievanceCase[]
+  pickupRequests    ProducePickupRequest[]
 
   @@index([communityId], map: "idx_community_collectors_community")
   @@map("community_collectors")
@@ -588,6 +666,7 @@ model ProduceProduct {
   procurementPrices FinanceProcurementPrice[]
   listings          MarketplaceListing[]
   publicSnapshots   DashboardPublicAggregateSnapshot[]
+  pickupRequests    ProducePickupRequest[]
 
   @@map("produce_products")
 }
@@ -650,6 +729,7 @@ model ProduceCollection {
   shg            CommunityShg?            @relation(fields: [shgId], references: [id], onDelete: SetNull)
   assistedByRep  CommunityRepresentative? @relation(fields: [assistedByRepId], references: [id], onDelete: SetNull)
   items          ProduceCollectionItem[]
+  pickupRequests ProducePickupRequest[]
 
   @@map("produce_collections")
 }

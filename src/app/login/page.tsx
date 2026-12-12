@@ -3,7 +3,6 @@ import { Suspense } from "react";
 import { DemoAccountsExplorer } from "@/components/auth/DemoAccountsExplorer";
 import { LoginBrandPanel } from "@/components/auth/LoginBrandPanel";
 import { LoginForm } from "@/components/auth/LoginForm";
-import { isDemoPreviewAllowed } from "@/lib/auth/demo-preview";
 
 export const metadata: Metadata = {
   title: "Sign In | SAMAGNA",
@@ -12,8 +11,6 @@ export const metadata: Metadata = {
 };
 
 export default function LoginPage() {
-  const showDemoExplorer = isDemoPreviewAllowed();
-
   return (
     <div className="grid min-h-screen bg-cream-50 lg:grid-cols-12">
       <div className="lg:col-span-6 xl:col-span-5 lg:flex">
@@ -24,7 +21,9 @@ export default function LoginPage() {
         <Suspense fallback={<div className="text-sm text-earth-700">Loading sign in...</div>}>
           <LoginForm />
         </Suspense>
-        {showDemoExplorer && <DemoAccountsExplorer />}
+        <div className="mt-8 w-full max-w-md">
+          <DemoAccountsExplorer />
+        </div>
       </main>
     </div>
   );

@@ -9,6 +9,14 @@ import {
   Trash2,
 } from "lucide-react";
 import { AppDashboardShell } from "@/components/dashboard/AppDashboardShell";
+import { AdminGovernancePanel } from "@/components/dashboard/AdminGovernancePanel";
+import { Phase3AFieldWorkspace } from "@/components/dashboard/Phase3AFieldWorkspace";
+import { Phase3CWarehouseWorkspace } from "@/components/dashboard/Phase3CWarehouseWorkspace";
+import { Phase3DCommerceWorkspace } from "@/components/dashboard/Phase3DCommerceWorkspace";
+import { Phase3EReportsAndGrievancesWorkspace } from "@/components/dashboard/Phase3EReportsAndGrievancesWorkspace";
+import { Phase4QualityWorkspace } from "@/components/dashboard/Phase4QualityWorkspace";
+import { Phase4FinanceWorkspace } from "@/components/dashboard/Phase4FinanceWorkspace";
+import { Phase4LogisticsWorkspace } from "@/components/dashboard/Phase4LogisticsWorkspace";
 import { RoleQuickActions } from "@/components/dashboard/RoleQuickActions";
 import { useAuthPreview } from "@/components/auth/AuthPreviewProvider";
 import { ModeAndLanguageSwitcher } from "@/components/preferences/ModeAndLanguageSwitcher";
@@ -63,6 +71,27 @@ export function RoleDashboardWorkspace({ role }: RoleDashboardWorkspaceProps) {
       pageSubtitle={roleDef.dashboardSubtitle}
     >
       <div className="space-y-6">
+        {(role === "CENTRAL_MONITOR" || role === "COMPLIANCE_OFFICER") && (
+          <AdminGovernancePanel />
+        )}
+
+        {(role === "COLLECTOR" ||
+          role === "COMMUNITY_REP" ||
+          role === "SHG_OPERATOR" ||
+          role === "COLLECTION_STAFF") && <Phase3AFieldWorkspace role={role} />}
+
+        {(role === "WAREHOUSE_MANAGER" ||
+          role === "COMPLIANCE_OFFICER" ||
+          role === "CENTRAL_MONITOR" ||
+          role === "COLLECTION_STAFF" ||
+          role === "AUDITOR") && <Phase3CWarehouseWorkspace role={role} />}
+
+        {(role === "BUYER" ||
+          role === "SELLER" ||
+          role === "WAREHOUSE_MANAGER" ||
+          role === "COMPLIANCE_OFFICER" ||
+          role === "CENTRAL_MONITOR") && <Phase3DCommerceWorkspace role={role} />}
+
         {/* Role Personalized Landing Banner */}
         <section className="rounded-lg border border-forest-950/15 bg-forest-950 p-6 text-ivory-50 sm:p-7">
           <div className="flex flex-col justify-between gap-4 lg:flex-row lg:items-center">
@@ -319,6 +348,36 @@ export function RoleDashboardWorkspace({ role }: RoleDashboardWorkspaceProps) {
             </div>
           )}
         </section>
+
+        {new Set<string>([
+          "QA_INSPECTOR",
+          "QUALITY_INSPECTOR",
+          "SUPERVISOR_ADMIN",
+          "SUPER_ADMIN",
+          "CENTRAL_MONITOR",
+        ]).has(role) && <Phase4QualityWorkspace role={role} />}
+
+        {new Set<string>([
+          "FINANCE_INITIATOR",
+          "FINANCE_APPROVER",
+          "COLLECTOR",
+          "SUPERVISOR_ADMIN",
+          "SUPER_ADMIN",
+          "CENTRAL_MONITOR",
+          "COMPLIANCE_OFFICER",
+        ]).has(role) && <Phase4FinanceWorkspace role={role} />}
+
+        {new Set<string>([
+          "LOGISTICS_OFFICER",
+          "LOGISTICS_OPERATOR",
+          "WAREHOUSE_MANAGER",
+          "COLLECTION_MANAGER",
+          "SUPERVISOR_ADMIN",
+          "SUPER_ADMIN",
+          "CENTRAL_MONITOR",
+        ]).has(role) && <Phase4LogisticsWorkspace role={role} />}
+
+        <Phase3EReportsAndGrievancesWorkspace role={role} />
       </div>
     </AppDashboardShell>
   );

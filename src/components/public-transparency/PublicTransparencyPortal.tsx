@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import {
   ArrowLeft,
@@ -71,6 +71,32 @@ export function PublicTransparencyPortal() {
   const [downloadedReportId, setDownloadedReportId] = useState<string | null>(
     null,
   );
+  const [liveSummary, setLiveSummary] = useState<{
+    totalVerifiedBatches: number;
+    totalVerifiedNetKg: number;
+    activeCollectionCentres: number;
+    activeDistricts: number;
+    grievanceResolutionRate: number;
+  } | null>(null);
+
+  useEffect(() => {
+    let active = true;
+    (async () => {
+      try {
+        const res = await fetch("/api/public/transparency", { cache: "no-store" });
+        if (!res.ok) return;
+        const data = await res.json();
+        if (active && data?.aggregates) {
+          setLiveSummary(data.aggregates);
+        }
+      } catch {
+        // Keep illustrative snapshot when live database is unavailable locally
+      }
+    })();
+    return () => {
+      active = false;
+    };
+  }, []);
 
   const filteredCollections = useMemo(() => {
     return PUBLIC_TRANSPARENCY_SNAPSHOT.collections.filter((item) => {
@@ -397,6 +423,66 @@ export function PublicTransparencyPortal() {
               accounts, private investigations, or unverified AI alerts are
               exposed, and official government MSP rates are never fabricated.
             </div>
+          </section>
+
+          {/* LIVE POSTGRESQL TRANSPARENCY AGGREGATES */}
+          <section
+            aria-label="Live PostgreSQL Transparency Aggregates"
+            className="rounded-2xl border border-[#E7E0D2] bg-[#F6F3EA] p-5 shadow-xs"
+          >
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div>
+                <p className="text-[11px] font-semibold uppercase tracking-[0.14em] text-[#204B36]">
+                  Live Database Aggregates (Zero PII)
+                </p>
+                <h2 className="font-display text-lg font-semibold text-[#102D20]">
+                  Verified Supply-Chain &amp; Redressal Pulse
+                </h2>
+              </div>
+              <span className="rounded-full bg-[#102D20] px-3 py-1 text-[11px] font-semibold text-[#F6F3EA]">
+                {liveSummary ? "Connected to /api/public/transparency" : "Live API Standby"}
+              </span>
+            </div>
+
+            {liveSummary ? (
+              <div className="mt-4 grid grid-cols-2 gap-3 sm:grid-cols-5">
+                <div className="rounded-xl border border-[#E7E0D2] bg-white p-3">
+                  <p className="text-[11px] text-[#71947B]">Verified Batches</p>
+                  <p className="mt-1 text-xl font-bold text-[#102D20]">
+                    {liveSummary.totalVerifiedBatches}
+                  </p>
+                </div>
+                <div className="rounded-xl border border-[#E7E0D2] bg-white p-3">
+                  <p className="text-[11px] text-[#71947B]">Verified Net Weight</p>
+                  <p className="mt-1 text-xl font-bold text-[#102D20]">
+                    {liveSummary.totalVerifiedNetKg.toLocaleString("en-IN")} kg
+                  </p>
+                </div>
+                <div className="rounded-xl border border-[#E7E0D2] bg-white p-3">
+                  <p className="text-[11px] text-[#71947B]">Active Centres</p>
+                  <p className="mt-1 text-xl font-bold text-[#102D20]">
+                    {liveSummary.activeCollectionCentres}
+                  </p>
+                </div>
+                <div className="rounded-xl border border-[#E7E0D2] bg-white p-3">
+                  <p className="text-[11px] text-[#71947B]">Active Districts</p>
+                  <p className="mt-1 text-xl font-bold text-[#102D20]">
+                    {liveSummary.activeDistricts}
+                  </p>
+                </div>
+                <div className="rounded-xl border border-[#E7E0D2] bg-white p-3">
+                  <p className="text-[11px] text-[#71947B]">Grievance Resolution</p>
+                  <p className="mt-1 text-xl font-bold text-[#102D20]">
+                    {liveSummary.grievanceResolutionRate}%
+                  </p>
+                </div>
+              </div>
+            ) : (
+              <p className="mt-2 text-xs text-[#204B36]">
+                Live aggregate counters from PostgreSQL appear here automatically when connected;
+                illustrative seasonal snapshots remain available below.
+              </p>
+            )}
           </section>
 
           {/* SECTION 10: GLOBAL WORKING FILTERS */}

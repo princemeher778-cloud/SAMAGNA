@@ -1,615 +1,465 @@
 "use client";
 
-import { useState } from "react";
+import { useCallback, useEffect, useState, type FormEvent } from "react";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
 import {
-  AlertTriangle,
+  AlertCircle,
   ArrowLeft,
-  ArrowRight,
-  Building2,
   CheckCircle2,
-  ClipboardCheck,
   Clock3,
-  Info,
-  Lock,
-  ShieldAlert,
+  Loader2,
   ShieldCheck,
-  ShoppingBag,
-  Sprout,
-  Truck,
-  UserCheck,
-  Users,
   XCircle,
 } from "lucide-react";
 import { SamagnaLogo } from "@/components/brand/SamagnaLogo";
-import { useAuthPreview } from "@/components/auth/AuthPreviewProvider";
-import {
-  COMMUNITY_CATEGORIES,
-  getCommunityById,
-  getDashboardPathForRole,
-  ROLE_DEFINITIONS,
-  VERIFICATION_STATUS_META,
-} from "@/data/roles";
-import type {
-  CommunityId,
-  UserRole,
-  VerificationStatus,
-} from "@/types/auth";
+import { getDashboardPathForRole } from "@/data/roles";
+import { mapDbRoleToUiRole } from "@/lib/auth/roles";
 
-const COMMUNITY_ICONS: Record<CommunityId, typeof Sprout> = {
-  "forest-collectors": Sprout,
-  "shg-members": Users,
-  "shg-business-owners": Building2,
-  "community-representatives": UserCheck,
-  "collection-procurement": ClipboardCheck,
-  "warehouse-logistics": Truck,
-  "buyers-customers": ShoppingBag,
-};
+interface OnboardingFlowProps {
+  userEmail: string;
+  userName: string;
+}
 
-const ALL_VERIFICATION_STATUSES: VerificationStatus[] = [
-  "PENDING_APPROVAL",
-  "APPROVED",
-  "REJECTED",
-  "ADDITIONAL_INFO_REQUIRED",
-];
+interface RoleOption {
+  id: string;
+  roleCode: string;
+  displayName: string;
+  description: string | null;
+  registrationMode: string;
+}
 
-function getStatusBadgeClasses(status: VerificationStatus) {
+interface CommunityOption {
+  id: string;
+  communityCode: string;
+  villageNameEn: string;
+  gramPanchayat: string;
+}
+
+interface DistrictOption {
+  id: string;
+  districtCode: string;
+  nameEn: string;
+}
+
+interface RoleRequestItem {
+  id: string;
+  requestCode: string;
+  status: string;
+  requestedScopeType: string;
+  justification: string;
+  rejectionReason: string | null;
+  createdAt: string;
+  requestedRole: {
+    roleCode: string;
+    displayName: string;
+  };
+}
+
+function getStatusBadge(status: string) {
   switch (status) {
     case "APPROVED":
-      return "bg-leaf-100 text-forest-950 ring-1 ring-sage-border";
+      return {
+        label: "Approved",
+        classes: "bg-leaf-100 text-forest-950 ring-1 ring-sage-border",
+        Icon: CheckCircle2,
+      };
     case "REJECTED":
-      return "bg-red-50 text-red-800 ring-1 ring-red-200";
-    case "ADDITIONAL_INFO_REQUIRED":
-      return "bg-amber-50 text-amber-900 ring-1 ring-amber-200";
-    case "PENDING_APPROVAL":
+      return {
+        label: "Rejected",
+        classes: "bg-red-50 text-red-800 ring-1 ring-red-200",
+        Icon: XCircle,
+      };
     default:
-      return "bg-cream-100 text-forest-900 ring-1 ring-warm-border";
+      return {
+        label: "Pending Review",
+        classes: "bg-cream-100 text-forest-900 ring-1 ring-warm-border",
+        Icon: Clock3,
+      };
   }
 }
 
-export function OnboardingFlow() {
-  const router = useRouter();
-  const {
-    session,
-    isHydrated,
-    startPreviewSession,
-    selectCommunity,
-    requestRole,
-    simulateVerification,
-    signOut,
-  } = useAuthPreview();
+export function OnboardingFlow({ userEmail, userName }: OnboardingFlowProps) {
+  const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState<string | null>(null);
+  const [roles, setRoles] = useState<RoleOption[]>([]);
+  const [communities, setCommunities] = useState<CommunityOption[]>([]);
+  const [districts, setDistricts] = useState<DistrictOption[]>([]);
+  const [requests, setRequests] = useState<RoleRequestItem[]>([]);
+  const [currentRoleCode, setCurrentRoleCode] = useState<string | null>(null);
 
-  const [stepOverride, setStepOverride] = useState<1 | 2 | 3 | null>(null);
-  const [selectedRoleDraft, setSelectedRoleDraft] = useState<UserRole | null>(
-    null,
-  );
-  const [extraInfoDraft, setExtraInfoDraft] = useState("");
-  const [extraInfoSent, setExtraInfoSent] = useState(false);
+  const [selectedRole, setSelectedRole] = useState("");
+  const [scopeType, setScopeType] = useState<"COMMUNITY" | "DISTRICT">("COMMUNITY");
+  const [scopeEntityId, setScopeEntityId] = useState("");
+  const [organisationName, setOrganisationName] = useState("");
+  const [justification, setJustification] = useState("");
+  const [submitting, setSubmitting] = useState(false);
+  const [submitError, setSubmitError] = useState<string | null>(null);
+  const [submitSuccess, setSubmitSuccess] = useState<string | null>(null);
 
-  // Derive active onboarding step cleanly from preview session unless user stepped back
-  const derivedStep: 1 | 2 | 3 = !session?.selectedCommunityId
-    ? 1
-    : !session.requestedRole
-      ? 2
-      : 3;
+  const fetchOnboardingData = useCallback(async () => {
+    try {
+      const res = await fetch("/api/onboarding/request-role");
+      const data = await res.json();
+      if (!res.ok) {
+        setLoadError(data.error ?? "Unable to load onboarding options.");
+        return;
+      }
+      setLoadError(null);
+      setRoles(data.roles ?? []);
+      setCommunities(data.communities ?? []);
+      setDistricts(data.districts ?? []);
+      setRequests(data.requests ?? []);
+      setCurrentRoleCode(data.currentRoleCode ?? null);
+      if (data.roles?.length && !selectedRole) {
+        setSelectedRole(data.roles[0].roleCode);
+      }
+    } catch {
+      setLoadError("Network error while loading onboarding details.");
+    } finally {
+      setLoading(false);
+    }
+  }, [selectedRole]);
 
-  const activeStep = stepOverride ?? derivedStep;
-  const activeCommunity = getCommunityById(session?.selectedCommunityId);
-  const availableRoles = activeCommunity
-    ? activeCommunity.recommendedRoles.map((code) => ROLE_DEFINITIONS[code])
-    : [];
+  useEffect(() => {
+    let active = true;
+    const run = async () => {
+      try {
+        const res = await fetch("/api/onboarding/request-role");
+        const data = await res.json();
+        if (!active) return;
+        if (!res.ok) {
+          setLoadError(data.error ?? "Unable to load onboarding options.");
+        } else {
+          setLoadError(null);
+          setRoles(data.roles ?? []);
+          setCommunities(data.communities ?? []);
+          setDistricts(data.districts ?? []);
+          setRequests(data.requests ?? []);
+          setCurrentRoleCode(data.currentRoleCode ?? null);
+          if (data.roles?.length) {
+            setSelectedRole((prev) => prev || data.roles[0].roleCode);
+          }
+        }
+      } catch {
+        if (active) setLoadError("Network error while loading onboarding details.");
+      } finally {
+        if (active) setLoading(false);
+      }
+    };
+    void run();
+    return () => {
+      active = false;
+    };
+  }, []);
 
-  const activeRequestedRole =
-    session?.requestedRole ? ROLE_DEFINITIONS[session.requestedRole] : null;
-  const currentStatus: VerificationStatus =
-    session?.verificationStatus ?? "PENDING_APPROVAL";
-  const statusMeta = VERIFICATION_STATUS_META[currentStatus];
+  const handleSubmit = async (e: FormEvent<HTMLFormElement>) => {
+    e.preventDefault();
+    setSubmitError(null);
+    setSubmitSuccess(null);
+    setSubmitting(true);
 
-  const handleSelectCommunityCard = (communityId: CommunityId) => {
-    selectCommunity(communityId);
-    setSelectedRoleDraft(null);
-    setStepOverride(2);
+    try {
+      const res = await fetch("/api/onboarding/request-role", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          requestedRole: selectedRole,
+          scopeType,
+          scopeEntityId: scopeEntityId || null,
+          organisationName: organisationName.trim() || undefined,
+          justification: justification.trim(),
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok || !data.ok) {
+        setSubmitError(data.error ?? "Could not submit role request.");
+        return;
+      }
+      setSubmitSuccess(
+        `Request ${data.request.requestCode} submitted and is pending administrator review.`,
+      );
+      setJustification("");
+      await fetchOnboardingData();
+    } catch {
+      setSubmitError("Network error while submitting request.");
+    } finally {
+      setSubmitting(false);
+    }
   };
 
-  const handleSubmitRoleRequest = () => {
-    const chosen = selectedRoleDraft ?? session?.requestedRole;
-    if (!chosen) return;
-    requestRole(chosen);
-    setExtraInfoSent(false);
-    setStepOverride(3);
-  };
+  const approvedUiRole = mapDbRoleToUiRole(currentRoleCode);
 
   return (
-    <div className="min-h-screen bg-cream-50 text-earth-900">
-      {/* Top Bar */}
-      <header className="border-b border-warm-border bg-white/95 backdrop-blur-md">
-        <div className="mx-auto flex max-w-6xl items-center justify-between gap-4 px-4 py-4 sm:px-6 lg:px-8">
+    <div className="min-h-screen bg-cream-50">
+      <header className="border-b border-warm-border bg-white px-4 py-4 sm:px-8">
+        <div className="mx-auto flex max-w-5xl items-center justify-between gap-4">
           <SamagnaLogo variant="dark" showSubtitle size="sm" />
-          <div className="flex flex-wrap items-center gap-2.5">
-            <span className="inline-flex items-center gap-1.5 rounded-full bg-cream-100 px-3 py-1 text-[11px] font-semibold uppercase tracking-wider text-forest-800 ring-1 ring-warm-border">
-              <Info className="h-3.5 w-3.5 text-leaf-600" />
-              Onboarding Preview
-            </span>
-            {session ? (
-              <button
-                type="button"
-                onClick={() => {
-                  signOut();
-                  setStepOverride(1);
-                }}
-                className="rounded-xl border border-warm-border bg-white px-3 py-1.5 text-xs font-semibold text-earth-700 hover:bg-cream-50"
-              >
-                Reset Preview
-              </button>
-            ) : (
-              <Link
-                href="/login"
-                className="rounded-xl border border-sage-border bg-cream-50 px-3 py-1.5 text-xs font-semibold text-forest-900 hover:bg-leaf-100"
-              >
-                Back to Sign In
-              </Link>
-            )}
+          <div className="flex items-center gap-3 text-xs">
+            <span className="hidden text-earth-700 sm:inline">{userEmail}</span>
+            <Link
+              href="/dashboard/profile"
+              className="rounded-xl border border-sage-border bg-cream-50 px-3.5 py-2 font-semibold text-forest-900 hover:bg-leaf-100"
+            >
+              My Profile
+            </Link>
           </div>
         </div>
       </header>
 
-      <main className="mx-auto max-w-6xl px-4 py-8 sm:px-6 lg:px-8 lg:py-12">
-        {/* Session Context Banner */}
-        <div className="mb-8 flex flex-col justify-between gap-4 rounded-2xl border border-sage-border bg-white p-5 shadow-xs sm:flex-row sm:items-center">
-          <div>
-            <p className="text-xs font-semibold uppercase tracking-[0.14em] text-leaf-700">
-              Phase 1 &bull; First-Time Onboarding
-            </p>
-            <h1 className="mt-1 font-display text-2xl font-semibold text-forest-950 sm:text-3xl">
-              Community &amp; Role Verification
-            </h1>
-            <p className="mt-1 text-sm text-earth-600">
-              {isHydrated && session
-                ? `Active Preview Member: ${session.fullName} (${session.email})`
-                : "Development Preview — select your community and request an authorized SAMAGNA role."}
-            </p>
-          </div>
-          {!session && isHydrated && (
-            <button
-              type="button"
-              onClick={() =>
-                startPreviewSession("Aarav Collector", "member.preview@samagna.org")
-              }
-              className="shrink-0 rounded-xl bg-forest-900 px-4 py-2.5 text-xs font-semibold text-cream-50 hover:bg-leaf-600"
-            >
-              Initialize Preview User
-            </button>
-          )}
+      <main className="mx-auto max-w-5xl px-4 py-8 sm:px-8">
+        <div className="mb-6">
+          <Link
+            href="/dashboard/profile"
+            className="inline-flex items-center gap-1.5 text-xs font-semibold text-leaf-700 hover:text-forest-950"
+          >
+            <ArrowLeft className="h-3.5 w-3.5" />
+            Back to Profile Settings
+          </Link>
+          <h1 className="mt-3 font-display text-3xl font-semibold text-forest-950">
+            Community &amp; Role Verification
+          </h1>
+          <p className="mt-1 text-sm text-earth-600">
+            Signed in as <strong className="text-forest-950">{userName}</strong>.
+            Submit a role request below; an authorized administrator will verify
+            your community scope before granting portal access.
+          </p>
         </div>
 
-        {/* 3-Step Horizontal Stepper */}
-        <ol className="mb-8 grid gap-3 sm:grid-cols-3">
-          {[
-            { num: 1 as const, label: "Step 1: Community Selection" },
-            { num: 2 as const, label: "Step 2: Role Selection" },
-            { num: 3 as const, label: "Step 3: Verification Status" },
-          ].map((step) => {
-            const isCurrent = activeStep === step.num;
-            const isDone =
-              (step.num === 1 && Boolean(session?.selectedCommunityId)) ||
-              (step.num === 2 && Boolean(session?.requestedRole)) ||
-              (step.num === 3 && currentStatus === "APPROVED");
-
-            return (
-              <li key={step.num}>
-                <button
-                  type="button"
-                  disabled={
-                    (step.num === 2 && !session?.selectedCommunityId) ||
-                    (step.num === 3 && !session?.requestedRole)
-                  }
-                  onClick={() => setStepOverride(step.num)}
-                  className={`flex w-full items-center gap-3 rounded-2xl border p-4 text-left transition-all disabled:cursor-not-allowed disabled:opacity-55 ${
-                    isCurrent
-                      ? "border-forest-900 bg-forest-900 text-cream-50 shadow-sm"
-                      : isDone
-                        ? "border-sage-border bg-leaf-100/70 text-forest-950"
-                        : "border-warm-border bg-white text-earth-700"
-                  }`}
-                >
-                  <span
-                    className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-full font-mono text-xs font-semibold ${
-                      isCurrent
-                        ? "bg-leaf-600 text-white"
-                        : isDone
-                          ? "bg-forest-900 text-cream-50"
-                          : "bg-cream-100 text-earth-700"
-                    }`}
-                  >
-                    {step.num}
-                  </span>
-                  <span className="text-sm font-semibold">{step.label}</span>
-                </button>
-              </li>
-            );
-          })}
-        </ol>
-
-        {/* STEP 1: COMMUNITY SELECTION */}
-        {activeStep === 1 && (
-          <section aria-labelledby="step1-heading">
-            <div className="mb-5">
-              <h2
-                id="step1-heading"
-                className="font-display text-2xl font-semibold text-forest-950"
+        {currentRoleCode && (
+          <div className="mb-6 flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-sage-border bg-leaf-100/70 p-4 text-sm text-forest-950">
+            <div className="flex items-center gap-2.5">
+              <ShieldCheck className="h-5 w-5 text-leaf-700" />
+              <span>
+                Active verified role:{" "}
+                <strong className="font-mono">{currentRoleCode}</strong>
+              </span>
+            </div>
+            {approvedUiRole && (
+              <Link
+                href={getDashboardPathForRole(approvedUiRole)}
+                className="rounded-xl bg-forest-900 px-4 py-2 text-xs font-semibold text-cream-50 hover:bg-leaf-600"
               >
-                Select Your SAMAGNA Community
+                Open My Dashboard
+              </Link>
+            )}
+          </div>
+        )}
+
+        {loading ? (
+          <div className="flex items-center gap-2 rounded-2xl border border-warm-border bg-white p-8 text-sm text-earth-700">
+            <Loader2 className="h-4 w-4 animate-spin" />
+            Loading role &amp; community options...
+          </div>
+        ) : loadError ? (
+          <div
+            role="alert"
+            className="flex items-center gap-2 rounded-2xl border border-red-200 bg-red-50 p-5 text-sm text-red-800"
+          >
+            <AlertCircle className="h-4 w-4 shrink-0" />
+            {loadError}
+          </div>
+        ) : (
+          <div className="grid gap-6 lg:grid-cols-12">
+            <form
+              onSubmit={handleSubmit}
+              className="space-y-4 rounded-2xl border border-warm-border bg-white p-6 shadow-xs lg:col-span-7"
+            >
+              <h2 className="font-display text-xl font-semibold text-forest-950">
+                Request a SAMAGNA Role
               </h2>
-              <p className="mt-1 text-sm text-earth-600">
-                Choose the community group that best represents your participation
-                in the forest produce ecosystem.
-              </p>
-            </div>
 
-            <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-              {COMMUNITY_CATEGORIES.map((community) => {
-                const Icon = COMMUNITY_ICONS[community.id];
-                const isSelected = session?.selectedCommunityId === community.id;
-                return (
-                  <button
-                    key={community.id}
-                    type="button"
-                    onClick={() => handleSelectCommunityCard(community.id)}
-                    className={`group flex flex-col justify-between rounded-2xl border p-5 text-left transition-all hover:-translate-y-0.5 hover:shadow-md ${
-                      isSelected
-                        ? "border-forest-900 bg-leaf-100/60 ring-2 ring-forest-900/20"
-                        : "border-warm-border bg-white hover:border-leaf-600/50"
-                    }`}
-                  >
-                    <div>
-                      <div className="flex items-center justify-between gap-2">
-                        <span className="inline-flex h-11 w-11 items-center justify-center rounded-xl bg-forest-900 text-cream-50">
-                          <Icon className="h-5 w-5" />
-                        </span>
-                        {isSelected && (
-                          <span className="inline-flex items-center gap-1 rounded-full bg-forest-900 px-2.5 py-0.5 text-[11px] font-semibold text-cream-50">
-                            <CheckCircle2 className="h-3 w-3" />
-                            Selected
-                          </span>
-                        )}
-                      </div>
-                      <h3 className="mt-4 font-display text-lg font-semibold text-forest-950">
-                        {community.title}
-                      </h3>
-                      <p className="mt-0.5 text-xs font-semibold text-leaf-700">
-                        {community.subtitle}
-                      </p>
-                      <p className="mt-2 text-xs leading-relaxed text-earth-600">
-                        {community.description}
-                      </p>
-                    </div>
-
-                    <div className="mt-4 flex items-center justify-between border-t border-warm-border pt-3 text-xs font-semibold text-forest-900">
-                      <span>
-                        {community.recommendedRoles.length}{" "}
-                        {community.recommendedRoles.length === 1
-                          ? "role"
-                          : "roles"}{" "}
-                        available
-                      </span>
-                      <ArrowRight className="h-4 w-4 text-leaf-600 transition-transform group-hover:translate-x-0.5" />
-                    </div>
-                  </button>
-                );
-              })}
-            </div>
-          </section>
-        )}
-
-        {/* STEP 2: ROLE SELECTION */}
-        {activeStep === 2 && activeCommunity && (
-          <section aria-labelledby="step2-heading" className="space-y-6">
-            <div className="flex flex-wrap items-center justify-between gap-3">
               <div>
-                <p className="text-xs font-semibold uppercase tracking-[0.12em] text-leaf-700">
-                  Community: {activeCommunity.title}
-                </p>
-                <h2
-                  id="step2-heading"
-                  className="mt-1 font-display text-2xl font-semibold text-forest-950"
+                <label
+                  htmlFor="req-role"
+                  className="block text-xs font-semibold uppercase tracking-wider text-forest-900"
                 >
-                  Request Your Role
-                </h2>
-                <p className="mt-1 text-sm text-earth-600">
-                  Select a role relevant to {activeCommunity.title}. Submitting
-                  creates a pending verification request—roles are never
-                  self-approved.
-                </p>
+                  Requested Role
+                </label>
+                <select
+                  id="req-role"
+                  value={selectedRole}
+                  onChange={(e) => setSelectedRole(e.target.value)}
+                  className="mt-1.5 w-full rounded-xl border border-warm-border bg-cream-50/40 px-3.5 py-2.5 text-sm text-forest-950 focus:border-leaf-600 focus:bg-white focus:outline-none"
+                >
+                  {roles.map((r) => (
+                    <option key={r.id} value={r.roleCode}>
+                      {r.displayName} ({r.roleCode})
+                    </option>
+                  ))}
+                </select>
               </div>
-              <button
-                type="button"
-                onClick={() => setStepOverride(1)}
-                className="inline-flex items-center gap-1.5 rounded-xl border border-warm-border bg-white px-3.5 py-2 text-xs font-semibold text-forest-900 hover:bg-cream-50"
-              >
-                <ArrowLeft className="h-3.5 w-3.5" />
-                Change Community
-              </button>
-            </div>
 
-            {/* Security Guardrail Notice */}
-            <div className="rounded-2xl border border-sage-border bg-white p-4 text-xs leading-relaxed text-earth-700">
-              <div className="flex items-start gap-2.5">
-                <ShieldAlert className="mt-0.5 h-4 w-4 shrink-0 text-forest-800" />
-                <p>
-                  <strong className="font-semibold text-forest-950">
-                    Access Control Policy:
-                  </strong>{" "}
-                  Requesting a role such as{" "}
-                  <code className="font-mono">AUDITOR</code>,{" "}
-                  <code className="font-mono">COMPLIANCE_OFFICER</code>,{" "}
-                  <code className="font-mono">CENTRAL_MONITOR</code>, or{" "}
-                  <code className="font-mono">SHG_OPERATOR</code> places your
-                  account in <strong>Pending approval</strong>. Administrative
-                  roles like <code className="font-mono">SUPER_ADMIN</code>{" "}
-                  cannot be requested or granted from onboarding.
-                </p>
-              </div>
-            </div>
-
-            <div className="grid gap-4 md:grid-cols-2">
-              {availableRoles.map((roleDef) => {
-                const chosen =
-                  (selectedRoleDraft ?? session?.requestedRole) === roleDef.role;
-                return (
-                  <button
-                    key={roleDef.role}
-                    type="button"
-                    onClick={() => setSelectedRoleDraft(roleDef.role)}
-                    className={`flex flex-col justify-between rounded-2xl border p-5 text-left transition-all ${
-                      chosen
-                        ? "border-forest-900 bg-leaf-100/65 ring-2 ring-forest-900/20"
-                        : "border-warm-border bg-white hover:border-leaf-600/50"
-                    }`}
-                  >
-                    <div>
-                      <div className="flex items-center justify-between gap-2">
-                        <span className="rounded-lg bg-forest-900 px-2.5 py-1 font-mono text-[11px] font-semibold text-cream-50">
-                          {roleDef.role}
-                        </span>
-                        <span className="rounded-full bg-cream-100 px-2.5 py-0.5 text-[11px] font-semibold capitalize text-forest-800 ring-1 ring-warm-border">
-                          {roleDef.privilegeTier} tier
-                        </span>
-                      </div>
-                      <h3 className="mt-3.5 font-display text-lg font-semibold text-forest-950">
-                        {roleDef.title}
-                      </h3>
-                      <p className="mt-1.5 text-xs leading-relaxed text-earth-600">
-                        {roleDef.description}
-                      </p>
-                    </div>
-
-                    <div className="mt-4 flex flex-wrap gap-1.5 border-t border-warm-border pt-3">
-                      {roleDef.navItems.slice(0, 4).map((nav) => (
-                        <span
-                          key={nav.id}
-                          className="rounded-md bg-cream-50 px-2 py-0.5 text-[11px] font-medium text-earth-700 ring-1 ring-warm-border"
-                        >
-                          {nav.label}
-                        </span>
-                      ))}
-                    </div>
-                  </button>
-                );
-              })}
-            </div>
-
-            <div className="flex justify-end">
-              <button
-                type="button"
-                disabled={!selectedRoleDraft && !session?.requestedRole}
-                onClick={handleSubmitRoleRequest}
-                className="inline-flex items-center gap-2 rounded-xl bg-forest-900 px-6 py-3 text-sm font-semibold text-cream-50 shadow-sm transition-colors hover:bg-leaf-600 disabled:cursor-not-allowed disabled:opacity-50"
-              >
-                Submit Role Request (Pending Verification)
-                <ArrowRight className="h-4 w-4" />
-              </button>
-            </div>
-          </section>
-        )}
-
-        {/* STEP 3: VERIFICATION STATUS */}
-        {activeStep === 3 && activeRequestedRole && (
-          <section aria-labelledby="step3-heading" className="space-y-6">
-            <div className="rounded-3xl border border-warm-border bg-white p-6 shadow-sm sm:p-8">
-              <div className="flex flex-wrap items-start justify-between gap-4 border-b border-warm-border pb-5">
+              <div className="grid gap-4 sm:grid-cols-2">
                 <div>
-                  <p className="text-xs font-semibold uppercase tracking-[0.14em] text-leaf-700">
-                    Role Request Summary
-                  </p>
-                  <h2
-                    id="step3-heading"
-                    className="mt-1 font-display text-2xl font-semibold text-forest-950"
-                  >
-                    {statusMeta.headline}
-                  </h2>
-                  <p className="mt-2 max-w-2xl text-sm leading-relaxed text-earth-600">
-                    {statusMeta.description}
-                  </p>
-                </div>
-
-                <span
-                  className={`inline-flex items-center gap-1.5 rounded-full px-3.5 py-1.5 text-xs font-semibold ${getStatusBadgeClasses(
-                    currentStatus,
-                  )}`}
-                >
-                  {currentStatus === "APPROVED" && (
-                    <ShieldCheck className="h-4 w-4 text-leaf-700" />
-                  )}
-                  {currentStatus === "PENDING_APPROVAL" && (
-                    <Clock3 className="h-4 w-4 text-forest-800" />
-                  )}
-                  {currentStatus === "REJECTED" && (
-                    <XCircle className="h-4 w-4 text-red-700" />
-                  )}
-                  {currentStatus === "ADDITIONAL_INFO_REQUIRED" && (
-                    <AlertTriangle className="h-4 w-4 text-amber-700" />
-                  )}
-                  {statusMeta.label}
-                </span>
-              </div>
-
-              {/* Request Details */}
-              <dl className="mt-5 grid gap-4 sm:grid-cols-3">
-                <div className="rounded-2xl bg-cream-50 p-4">
-                  <dt className="text-xs font-medium text-earth-600">
-                    Selected Community
-                  </dt>
-                  <dd className="mt-1 text-sm font-semibold text-forest-950">
-                    {activeCommunity?.title ?? "Not selected"}
-                  </dd>
-                </div>
-                <div className="rounded-2xl bg-cream-50 p-4">
-                  <dt className="text-xs font-medium text-earth-600">
-                    Requested Role
-                  </dt>
-                  <dd className="mt-1 font-mono text-sm font-semibold text-forest-950">
-                    {activeRequestedRole.role} ({activeRequestedRole.title})
-                  </dd>
-                </div>
-                <div className="rounded-2xl bg-cream-50 p-4">
-                  <dt className="text-xs font-medium text-earth-600">
-                    Protected Dashboard Access
-                  </dt>
-                  <dd className="mt-1 text-sm font-semibold text-forest-950">
-                    {currentStatus === "APPROVED"
-                      ? "Unlocked (Preview Approved)"
-                      : "Locked until approved"}
-                  </dd>
-                </div>
-              </dl>
-
-              {session?.verificationNote && (
-                <div className="mt-5 rounded-2xl border border-warm-border bg-cream-50/80 p-4 text-xs leading-relaxed text-earth-800">
-                  <strong className="font-semibold text-forest-950">
-                    Verification Status Note:
-                  </strong>{" "}
-                  {session.verificationNote}
-                </div>
-              )}
-
-              {/* Additional Info Form when status is ADDITIONAL_INFO_REQUIRED */}
-              {currentStatus === "ADDITIONAL_INFO_REQUIRED" && (
-                <div className="mt-5 rounded-2xl border border-amber-200 bg-amber-50/70 p-4">
                   <label
-                    htmlFor="extra-verification-info"
-                    className="block text-xs font-semibold text-amber-950"
+                    htmlFor="req-scope-type"
+                    className="block text-xs font-semibold uppercase tracking-wider text-forest-900"
                   >
-                    Provide Supporting Verification Reference (Demo)
+                    Scope Level
                   </label>
-                  <div className="mt-2 flex flex-col gap-2 sm:flex-row">
-                    <input
-                      id="extra-verification-info"
-                      type="text"
-                      value={extraInfoDraft}
-                      onChange={(e) => setExtraInfoDraft(e.target.value)}
-                      placeholder="e.g. SHG Cluster Letter ID or Center Code"
-                      className="flex-1 rounded-xl border border-amber-200 bg-white px-3.5 py-2 text-xs text-forest-950 focus:outline-none focus:ring-2 focus:ring-leaf-500"
-                    />
-                    <button
-                      type="button"
-                      onClick={() => {
-                        if (!extraInfoDraft.trim()) return;
-                        setExtraInfoSent(true);
-                        simulateVerification("PENDING_APPROVAL");
-                      }}
-                      className="rounded-xl bg-forest-900 px-4 py-2 text-xs font-semibold text-cream-50 hover:bg-leaf-600"
-                    >
-                      Resubmit for Review
-                    </button>
-                  </div>
-                </div>
-              )}
-
-              {extraInfoSent && (
-                <p className="mt-3 text-xs font-semibold text-leaf-700">
-                  Clarification note recorded in preview; status returned to
-                  Pending approval.
-                </p>
-              )}
-
-              {/* Action Footer */}
-              <div className="mt-6 flex flex-wrap items-center justify-between gap-3 border-t border-warm-border pt-5">
-                <button
-                  type="button"
-                  onClick={() => setStepOverride(2)}
-                  className="inline-flex items-center gap-1.5 rounded-xl border border-warm-border bg-white px-4 py-2.5 text-xs font-semibold text-forest-900 hover:bg-cream-50"
-                >
-                  <ArrowLeft className="h-3.5 w-3.5" />
-                  Request Different Role
-                </button>
-
-                {currentStatus === "APPROVED" ? (
-                  <button
-                    type="button"
-                    onClick={() =>
-                      router.push(
-                        getDashboardPathForRole(activeRequestedRole.role),
-                      )
-                    }
-                    className="inline-flex items-center gap-2 rounded-xl bg-forest-900 px-5 py-3 text-sm font-semibold text-cream-50 shadow-sm hover:bg-leaf-600"
+                  <select
+                    id="req-scope-type"
+                    value={scopeType}
+                    onChange={(e) => {
+                      setScopeType(e.target.value === "DISTRICT" ? "DISTRICT" : "COMMUNITY");
+                      setScopeEntityId("");
+                    }}
+                    className="mt-1.5 w-full rounded-xl border border-warm-border bg-cream-50/40 px-3.5 py-2.5 text-sm text-forest-950 focus:border-leaf-600 focus:bg-white focus:outline-none"
                   >
-                    Enter {activeRequestedRole.shortLabel} Dashboard
-                    <ArrowRight className="h-4 w-4" />
-                  </button>
-                ) : (
-                  <span className="inline-flex items-center gap-2 rounded-xl border border-warm-border bg-cream-100 px-4 py-2.5 text-xs font-semibold text-earth-700">
-                    <Lock className="h-3.5 w-3.5" />
-                    Dashboard Locked ({statusMeta.label})
-                  </span>
-                )}
-              </div>
-            </div>
-
-            {/* Development-Preview Verification State Inspector */}
-            <div className="rounded-3xl border border-forest-800/20 bg-forest-950 p-6 text-cream-50">
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <div>
-                  <p className="text-[11px] font-semibold uppercase tracking-[0.14em] text-leaf-200">
-                    Development Preview Inspector
-                  </p>
-                  <h3 className="mt-1 font-display text-lg font-semibold text-white">
-                    Test Backend Verification Outcomes
-                  </h3>
+                    <option value="COMMUNITY">Village / Community</option>
+                    <option value="DISTRICT">District</option>
+                  </select>
                 </div>
-                <span className="rounded-full bg-forest-900 px-3 py-1 font-mono text-[11px] text-leaf-200 ring-1 ring-leaf-200/20">
-                  DEV PREVIEW ONLY
-                </span>
+
+                <div>
+                  <label
+                    htmlFor="req-scope-entity"
+                    className="block text-xs font-semibold uppercase tracking-wider text-forest-900"
+                  >
+                    {scopeType === "DISTRICT" ? "District" : "Community"}
+                  </label>
+                  <select
+                    id="req-scope-entity"
+                    value={scopeEntityId}
+                    onChange={(e) => setScopeEntityId(e.target.value)}
+                    className="mt-1.5 w-full rounded-xl border border-warm-border bg-cream-50/40 px-3.5 py-2.5 text-sm text-forest-950 focus:border-leaf-600 focus:bg-white focus:outline-none"
+                  >
+                    <option value="">Select {scopeType.toLowerCase()} (optional)</option>
+                    {scopeType === "COMMUNITY"
+                      ? communities.map((c) => (
+                          <option key={c.id} value={c.id}>
+                            {c.villageNameEn} ({c.communityCode})
+                          </option>
+                        ))
+                      : districts.map((d) => (
+                          <option key={d.id} value={d.id}>
+                            {d.nameEn} ({d.districtCode})
+                          </option>
+                        ))}
+                  </select>
+                </div>
               </div>
-              <p className="mt-2 text-xs leading-relaxed text-cream-100/75">
-                In production, only authorized Supabase administrators or
-                compliance workflows can change verification status. Use these
-                preview buttons to test how the SAMAGNA UI handles all four
-                verification states before connecting the backend.
+
+              <div>
+                <label
+                  htmlFor="req-org"
+                  className="block text-xs font-semibold uppercase tracking-wider text-forest-900"
+                >
+                  SHG / Centre / Organisation Name (optional)
+                </label>
+                <input
+                  id="req-org"
+                  type="text"
+                  value={organisationName}
+                  onChange={(e) => setOrganisationName(e.target.value)}
+                  placeholder="e.g. Kandhamal Van Dhan Vikas Kendra"
+                  className="mt-1.5 w-full rounded-xl border border-warm-border bg-cream-50/40 px-3.5 py-2.5 text-sm text-forest-950 focus:border-leaf-600 focus:bg-white focus:outline-none"
+                />
+              </div>
+
+              <div>
+                <label
+                  htmlFor="req-justification"
+                  className="block text-xs font-semibold uppercase tracking-wider text-forest-900"
+                >
+                  Verification Details / Justification
+                </label>
+                <textarea
+                  id="req-justification"
+                  required
+                  rows={3}
+                  value={justification}
+                  onChange={(e) => setJustification(e.target.value)}
+                  placeholder="Describe your village, SHG, or collection centre responsibilities..."
+                  className="mt-1.5 w-full rounded-xl border border-warm-border bg-cream-50/40 px-3.5 py-2.5 text-sm text-forest-950 focus:border-leaf-600 focus:bg-white focus:outline-none"
+                />
+              </div>
+
+              {submitError && (
+                <div
+                  role="alert"
+                  className="flex items-center gap-2 rounded-xl border border-red-200 bg-red-50 p-3 text-xs font-medium text-red-800"
+                >
+                  <AlertCircle className="h-4 w-4 shrink-0" />
+                  {submitError}
+                </div>
+              )}
+
+              {submitSuccess && (
+                <div
+                  role="status"
+                  className="flex items-center gap-2 rounded-xl border border-sage-border bg-leaf-100/70 p-3 text-xs font-medium text-forest-950"
+                >
+                  <CheckCircle2 className="h-4 w-4 shrink-0 text-leaf-700" />
+                  {submitSuccess}
+                </div>
+              )}
+
+              <button
+                type="submit"
+                disabled={submitting}
+                className="inline-flex w-full items-center justify-center gap-2 rounded-xl bg-forest-900 px-5 py-3 text-sm font-semibold text-cream-50 hover:bg-leaf-600 disabled:opacity-70"
+              >
+                {submitting ? (
+                  <>
+                    <Loader2 className="h-4 w-4 animate-spin" />
+                    Submitting Request...
+                  </>
+                ) : (
+                  "Submit Role Request for Review"
+                )}
+              </button>
+            </form>
+
+            <section className="rounded-2xl border border-warm-border bg-white p-6 shadow-xs lg:col-span-5">
+              <h2 className="font-display text-xl font-semibold text-forest-950">
+                Your Role Requests
+              </h2>
+              <p className="mt-1 text-xs text-earth-600">
+                Server-persisted verification history.
               </p>
 
-              <div className="mt-4 grid gap-2.5 sm:grid-cols-2 lg:grid-cols-4">
-                {ALL_VERIFICATION_STATUSES.map((status) => {
-                  const meta = VERIFICATION_STATUS_META[status];
-                  const isCurrent = currentStatus === status;
-                  return (
-                    <button
-                      key={status}
-                      type="button"
-                      onClick={() => simulateVerification(status)}
-                      className={`rounded-xl border px-3.5 py-2.5 text-left text-xs font-semibold transition-colors ${
-                        isCurrent
-                          ? "border-leaf-500 bg-leaf-600 text-white"
-                          : "border-forest-800 bg-forest-900/80 text-cream-100/85 hover:border-leaf-500/50 hover:bg-forest-900"
-                      }`}
-                    >
-                      {meta.label}
-                    </button>
-                  );
-                })}
-              </div>
-            </div>
-          </section>
+              {requests.length === 0 ? (
+                <p className="mt-6 rounded-xl border border-warm-border bg-cream-50 p-4 text-xs text-earth-600">
+                  No role requests submitted yet.
+                </p>
+              ) : (
+                <ul className="mt-4 space-y-3">
+                  {requests.map((req) => {
+                    const badge = getStatusBadge(req.status);
+                    const Icon = badge.Icon;
+                    return (
+                      <li
+                        key={req.id}
+                        className="rounded-xl border border-warm-border bg-cream-50/60 p-4 text-xs"
+                      >
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="font-mono font-semibold text-forest-950">
+                            {req.requestCode}
+                          </span>
+                          <span
+                            className={`inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 font-semibold ${badge.classes}`}
+                          >
+                            <Icon className="h-3 w-3" />
+                            {badge.label}
+                          </span>
+                        </div>
+                        <p className="mt-1.5 font-semibold text-forest-900">
+                          {req.requestedRole.displayName} ({req.requestedRole.roleCode})
+                        </p>
+                        <p className="mt-1 text-earth-700">{req.justification}</p>
+                        {req.rejectionReason && (
+                          <p className="mt-2 rounded-lg bg-red-50 p-2 text-red-800">
+                            Rejection reason: {req.rejectionReason}
+                          </p>
+                        )}
+                      </li>
+                    );
+                  })}
+                </ul>
+              )}
+            </section>
+          </div>
         )}
       </main>
     </div>

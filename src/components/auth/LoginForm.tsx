@@ -31,6 +31,17 @@ const URL_ERROR_MESSAGES: Record<string, string> = {
     "Email verification could not be completed or the link has expired. Please sign in or register again.",
 };
 
+const DEMO_PICKER_ENABLED =
+  process.env.NEXT_PUBLIC_ENABLE_DEMO_PICKER === "true";
+
+const DEMO_QUICK_FILL_ACCOUNTS = [
+  { label: "Collector", email: "collector.demo@samagna.in" },
+  { label: "Centre Manager", email: "centre.demo@samagna.in" },
+  { label: "Warehouse & QC", email: "warehouse.demo@samagna.in" },
+  { label: "Buyer", email: "buyer.demo@samagna.in" },
+  { label: "Admin / Approver", email: "admin.demo@samagna.in" },
+] as const;
+
 export function LoginForm() {
   const router = useRouter();
   const searchParams = useSearchParams();
@@ -389,6 +400,38 @@ export function LoginForm() {
             verification.
           </p>
         </div>
+
+        {DEMO_PICKER_ENABLED && (
+          <div className="mt-5 rounded-2xl border border-[#E7E0D2] bg-[#F6F3EA] p-4">
+            <p className="text-[11px] font-semibold uppercase tracking-wider text-[#204B36]">
+              Demo Accounts (Hackathon Preview)
+            </p>
+            <p className="mt-1 text-xs text-[#102D20]/80">
+              Select a role to pre-fill the email and sign in via standard Supabase Auth:
+            </p>
+            <div className="mt-3 flex flex-wrap gap-2">
+              {DEMO_QUICK_FILL_ACCOUNTS.map((acct) => (
+                <button
+                  key={acct.email}
+                  type="button"
+                  onClick={() => {
+                    setEmail(acct.email);
+                    const hintPw = process.env.NEXT_PUBLIC_DEMO_HINT_PASSWORD;
+                    if (hintPw) {
+                      setPassword(hintPw);
+                    }
+                    setErrors({});
+                    setServerError(null);
+                    document.getElementById("login-password")?.focus();
+                  }}
+                  className="rounded-xl border border-[#E7E0D2] bg-white px-3 py-1.5 text-xs font-semibold text-[#102D20] transition-colors hover:border-[#204B36] hover:bg-[#E7E0D2]/50"
+                >
+                  {acct.label}
+                </button>
+              ))}
+            </div>
+          </div>
+        )}
       </div>
     </div>
   );
