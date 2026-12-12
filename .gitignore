@@ -1,0 +1,25 @@
+# Dependencies
+node_modules/
+.pnp
+.pnp.js
+
+# Next.js / build outputs
+.next/
+out/
+build/
+dist/
+coverage/
+
+# Environment variables (NEVER commit database URLs or secrets)
+.env
+.env.local
+.env.*.local
+
+# Generated Prisma artifacts
+src/generated/prisma/
+
+# Logs & OS files
+npm-debug.log*
+yarn-debug.log*
+.DS_Store
+Thumbs.db
