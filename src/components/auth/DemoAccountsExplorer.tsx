@@ -17,6 +17,7 @@ import {
   type DemoAccountPreset,
 } from "@/data/demo-accounts";
 import { getCommunityById, getDashboardPathForRole } from "@/data/roles";
+import { setDemoPreviewCookie } from "@/lib/auth/demo-preview";
 
 export function DemoAccountsExplorer() {
   const router = useRouter();
@@ -52,6 +53,7 @@ export function DemoAccountsExplorer() {
   };
 
   const handleExploreDemo = (account: DemoAccountPreset) => {
+    setDemoPreviewCookie(account.role);
     enterDemoRolePreview(account);
     router.push(getDashboardPathForRole(account.role));
   };

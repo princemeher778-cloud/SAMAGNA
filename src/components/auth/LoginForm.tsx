@@ -2,20 +2,18 @@
 
 import { useState, type FormEvent } from "react";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
+import { useRouter, useSearchParams } from "next/navigation";
 import {
   AlertCircle,
   ArrowLeft,
-  ArrowRight,
+  CheckCircle2,
   Eye,
   EyeOff,
-  Info,
   Loader2,
   Lock,
   Mail,
   ShieldCheck,
 } from "lucide-react";
-import { useAuthPreview } from "@/components/auth/AuthPreviewProvider";
 
 interface FormErrors {
   email?: string;
@@ -24,17 +22,35 @@ interface FormErrors {
 
 const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
+const URL_ERROR_MESSAGES: Record<string, string> = {
+  auth_not_configured:
+    "Authentication service is not configured yet. Please contact the administrator.",
+  missing_auth_code:
+    "The verification link is missing an authorization code. Please try signing in or request a new link.",
+  verification_failed:
+    "Email verification could not be completed or the link has expired. Please sign in or register again.",
+};
+
 export function LoginForm() {
   const router = useRouter();
-  const { startPreviewSession } = useAuthPreview();
+  const searchParams = useSearchParams();
+  const urlError = searchParams.get("error");
+  const nextParam = searchParams.get("next");
+
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
-  const [rememberMe, setRememberMe] = useState(false);
   const [showPassword, setShowPassword] = useState(false);
   const [errors, setErrors] = useState<FormErrors>({});
+  const [serverError, setServerError] = useState<string | null>(
+    urlError ? URL_ERROR_MESSAGES[urlError] ?? "Authentication failed." : null,
+  );
   const [isSubmitting, setIsSubmitting] = useState(false);
-  const [devNoticeVisible, setDevNoticeVisible] = useState(false);
-  const [forgotPasswordNotice, setForgotPasswordNotice] = useState(false);
+
+  const [forgotOpen, setForgotOpen] = useState(false);
+  const [forgotEmail, setForgotEmail] = useState("");
+  const [forgotBusy, setForgotBusy] = useState(false);
+  const [forgotMessage, setForgotMessage] = useState<string | null>(null);
+  const [forgotError, setForgotError] = useState<string | null>(null);
 
   const validate = (): FormErrors => {
     const nextErrors: FormErrors = {};
@@ -53,9 +69,9 @@ export function LoginForm() {
     return nextErrors;
   };
 
-  const handleSubmit = (event: FormEvent<HTMLFormElement>) => {
+  const handleSubmit = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
-    setDevNoticeVisible(false);
+    setServerError(null);
 
     const validationErrors = validate();
     if (Object.keys(validationErrors).length > 0) {
@@ -66,11 +82,72 @@ export function LoginForm() {
     setErrors({});
     setIsSubmitting(true);
 
-    // Simulate brief submission processing before showing the honest dev notice
-    window.setTimeout(() => {
+    try {
+      const endpoint = nextParam
+        ? `/api/auth/login?next=${encodeURIComponent(nextParam)}`
+        : "/api/auth/login";
+      const response = await fetch(endpoint, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ email: email.trim(), password }),
+      });
+
+      const payload = (await response.json()) as {
+        ok?: boolean;
+        error?: string;
+        redirectTo?: string;
+      };
+
+      if (!response.ok || !payload.ok) {
+        setServerError(payload.error ?? "Unable to sign in. Please check your credentials.");
+        return;
+      }
+
+      router.push(payload.redirectTo ?? "/dashboard/profile");
+      router.refresh();
+    } catch {
+      setServerError("Network error while signing in. Please check your connection.");
+    } finally {
       setIsSubmitting(false);
-      setDevNoticeVisible(true);
-    }, 450);
+    }
+  };
+
+  const handleForgotSubmit = async (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    setForgotMessage(null);
+    setForgotError(null);
+
+    const targetEmail = (forgotEmail || email).trim();
+    if (!EMAIL_PATTERN.test(targetEmail)) {
+      setForgotError("Please enter a valid email address to receive a reset link.");
+      return;
+    }
+
+    setForgotBusy(true);
+    try {
+      const response = await fetch("/api/auth/forgot-password", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ email: targetEmail }),
+      });
+      const payload = (await response.json()) as {
+        ok?: boolean;
+        message?: string;
+        error?: string;
+      };
+      if (!response.ok) {
+        setForgotError(payload.error ?? "Unable to send password reset email.");
+        return;
+      }
+      setForgotMessage(
+        payload.message ??
+          "If an account exists for that email address, a password reset link has been sent.",
+      );
+    } catch {
+      setForgotError("Network error while requesting password reset.");
+    } finally {
+      setForgotBusy(false);
+    }
   };
 
   return (
@@ -96,12 +173,21 @@ export function LoginForm() {
           </h1>
           <p className="mt-2 text-sm leading-relaxed text-earth-600">
             Sign in with your SAMAGNA account. Your assigned portal access is
-            determined automatically after backend verification.
+            verified on the server after authentication.
           </p>
         </div>
 
+        {serverError && (
+          <div
+            role="alert"
+            className="mt-5 flex items-start gap-2.5 rounded-2xl border border-red-200 bg-red-50 p-3.5 text-xs font-medium text-red-800"
+          >
+            <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-red-700" />
+            <span>{serverError}</span>
+          </div>
+        )}
+
         <form onSubmit={handleSubmit} noValidate className="mt-7 space-y-5">
-          {/* Email Address */}
           <div>
             <label
               htmlFor="login-email"
@@ -149,7 +235,6 @@ export function LoginForm() {
             )}
           </div>
 
-          {/* Password */}
           <div>
             <label
               htmlFor="login-password"
@@ -212,44 +297,19 @@ export function LoginForm() {
             )}
           </div>
 
-          {/* Remember Me & Forgot Password */}
-          <div className="flex flex-wrap items-center justify-between gap-2 pt-0.5">
-            <label
-              htmlFor="remember-me"
-              className="inline-flex cursor-pointer items-center gap-2 text-sm text-earth-700"
-            >
-              <input
-                id="remember-me"
-                name="rememberMe"
-                type="checkbox"
-                checked={rememberMe}
-                onChange={(e) => setRememberMe(e.target.checked)}
-                className="h-4 w-4 rounded border-warm-border text-forest-900 accent-forest-900 focus:ring-2 focus:ring-leaf-500"
-              />
-              <span>Remember me</span>
-            </label>
-
+          <div className="flex flex-wrap items-center justify-end gap-2 pt-0.5">
             <button
               type="button"
-              onClick={() => setForgotPasswordNotice((prev) => !prev)}
+              onClick={() => {
+                setForgotOpen((prev) => !prev);
+                if (!forgotEmail && email) setForgotEmail(email);
+              }}
               className="text-sm font-semibold text-leaf-700 transition-colors hover:text-forest-950 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-leaf-500 rounded-md"
             >
               Forgot password?
             </button>
           </div>
 
-          {forgotPasswordNotice && (
-            <div
-              role="status"
-              className="rounded-xl border border-warm-border bg-cream-50 p-3.5 text-xs leading-relaxed text-earth-700"
-            >
-              Password reset will be enabled once SAMAGNA backend
-              authentication is connected. In the meantime, contact your cluster
-              or system administrator for account assistance.
-            </div>
-          )}
-
-          {/* Submit Button */}
           <button
             type="submit"
             disabled={isSubmitting}
@@ -258,53 +318,56 @@ export function LoginForm() {
             {isSubmitting ? (
               <>
                 <Loader2 className="h-4 w-4 animate-spin" />
-                Checking Authentication Status...
+                Signing In...
               </>
             ) : (
               "Sign In"
             )}
           </button>
-
-          {/* Honest Development Notice on Submit (no fake auth) */}
-          {devNoticeVisible && (
-            <div
-              role="status"
-              aria-live="polite"
-              className="rounded-2xl border border-sage-border bg-leaf-100/70 p-4 text-xs leading-relaxed text-forest-950"
-            >
-              <div className="flex items-start gap-2.5">
-                <Info className="mt-0.5 h-4 w-4 shrink-0 text-leaf-700" />
-                <div>
-                  <p className="font-semibold text-forest-950">
-                    Development Preview &mdash; Backend Authentication Not Connected
-                  </p>
-                  <p className="mt-1 text-earth-700">
-                    Your form input was validated locally, but no sign-in
-                    session was created because backend authentication is not
-                    wired yet. Once connected, your verified role will be loaded
-                    from the database to redirect you to your authorized portal.
-                  </p>
-                  <div className="mt-3 flex flex-wrap gap-2">
-                    <button
-                      type="button"
-                      onClick={() => {
-                        const inferredName =
-                          email.split("@")[0]?.replace(/[._-]+/g, " ") ||
-                          "SAMAGNA Member";
-                        startPreviewSession(inferredName, email);
-                        router.push("/onboarding");
-                      }}
-                      className="inline-flex items-center gap-1.5 rounded-xl bg-forest-900 px-3.5 py-2 text-xs font-semibold text-cream-50 transition-colors hover:bg-leaf-600"
-                    >
-                      Launch Onboarding Preview
-                      <ArrowRight className="h-3.5 w-3.5" />
-                    </button>
-                  </div>
-                </div>
-              </div>
-            </div>
-          )}
         </form>
+
+        {forgotOpen && (
+          <form
+            onSubmit={handleForgotSubmit}
+            className="mt-5 rounded-2xl border border-warm-border bg-cream-50 p-4 text-xs"
+          >
+            <p className="font-semibold text-forest-950">Reset your password</p>
+            <p className="mt-1 text-earth-600">
+              Enter your registered email address to receive a password recovery link.
+            </p>
+            <div className="mt-3 flex flex-col gap-2 sm:flex-row">
+              <input
+                type="email"
+                value={forgotEmail}
+                onChange={(e) => setForgotEmail(e.target.value)}
+                placeholder="you@samagna.org"
+                aria-label="Recovery email address"
+                className="w-full rounded-xl border border-warm-border bg-white px-3 py-2 text-xs text-forest-950 focus:border-leaf-600 focus:outline-none focus:ring-2 focus:ring-leaf-500/20"
+              />
+              <button
+                type="submit"
+                disabled={forgotBusy}
+                className="shrink-0 rounded-xl bg-forest-900 px-4 py-2 text-xs font-semibold text-cream-50 hover:bg-leaf-600 disabled:opacity-70"
+              >
+                {forgotBusy ? "Sending..." : "Send Reset Link"}
+              </button>
+            </div>
+            {forgotError && (
+              <p role="alert" className="mt-2 font-medium text-red-700">
+                {forgotError}
+              </p>
+            )}
+            {forgotMessage && (
+              <p
+                role="status"
+                className="mt-2 flex items-center gap-1.5 font-medium text-forest-900"
+              >
+                <CheckCircle2 className="h-3.5 w-3.5 shrink-0 text-leaf-700" />
+                {forgotMessage}
+              </p>
+            )}
+          </form>
+        )}
 
         <div className="mt-6 flex items-center justify-between gap-2 rounded-2xl border border-warm-border bg-cream-50/80 px-4 py-3 text-xs">
           <span className="text-earth-700">First time on SAMAGNA?</span>

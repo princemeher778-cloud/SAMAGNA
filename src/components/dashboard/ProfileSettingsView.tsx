@@ -4,7 +4,7 @@ import { useState, type FormEvent } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
-  Bell,
+  AlertCircle,
   CheckCircle2,
   KeyRound,
   LogOut,
@@ -12,100 +12,85 @@ import {
   User,
 } from "lucide-react";
 import { AppDashboardShell } from "@/components/dashboard/AppDashboardShell";
-import { useAuthPreview } from "@/components/auth/AuthPreviewProvider";
 import { ModeAndLanguageSwitcher } from "@/components/preferences/ModeAndLanguageSwitcher";
-import {
-  getCommunityById,
-  getDashboardPathForRole,
-  ROLE_DEFINITIONS,
-  VERIFICATION_STATUS_META,
-} from "@/data/roles";
+import { getDashboardPathForRole, ROLE_DEFINITIONS } from "@/data/roles";
+import type { VerifiedAppUser } from "@/lib/auth/profile-sync";
 
-export function ProfileSettingsView() {
+interface ProfileSettingsViewProps {
+  initialUser: VerifiedAppUser;
+}
+
+export function ProfileSettingsView({ initialUser }: ProfileSettingsViewProps) {
   const router = useRouter();
-  const { session, isHydrated, updateProfileSettings, signOut } =
-    useAuthPreview();
-
-  const [fullNameDraft, setFullNameDraft] = useState<string | null>(null);
-  const [languageDraft, setLanguageDraft] = useState<string | null>(null);
-  const [emailAlertsDraft, setEmailAlertsDraft] = useState<boolean | null>(
-    null,
+  const [user, setUser] = useState<VerifiedAppUser>(initialUser);
+  const [fullName, setFullName] = useState(initialUser.fullName);
+  const [fullNameLocal, setFullNameLocal] = useState(initialUser.fullNameLocal ?? "");
+  const [phoneE164, setPhoneE164] = useState(initialUser.phoneE164 ?? "");
+  const [preferredLocale, setPreferredLocale] = useState<"en" | "or">(
+    initialUser.preferredLocale,
   );
-  const [smsAlertsDraft, setSmsAlertsDraft] = useState<boolean | null>(null);
+  const [saving, setSaving] = useState(false);
   const [savedBanner, setSavedBanner] = useState(false);
+  const [errorMessage, setErrorMessage] = useState<string | null>(null);
+  const [loggingOut, setLoggingOut] = useState(false);
 
-  if (!isHydrated) {
-    return (
-      <div className="flex min-h-screen items-center justify-center bg-cream-50">
-        <p className="text-sm text-earth-700">Loading account profile...</p>
-      </div>
-    );
-  }
+  const approvedRoleDef = user.uiRole ? ROLE_DEFINITIONS[user.uiRole] : null;
 
-  if (!session) {
-    return (
-      <div className="flex min-h-screen items-center justify-center bg-cream-50 px-4">
-        <div className="max-w-md rounded-3xl border border-warm-border bg-white p-8 text-center shadow-sm">
-          <h1 className="font-display text-2xl font-semibold text-forest-950">
-            No Active Preview Session
-          </h1>
-          <p className="mt-2 text-sm text-earth-600">
-            Sign in or register to view and manage your SAMAGNA profile and
-            account settings.
-          </p>
-          <div className="mt-6 flex justify-center gap-3">
-            <Link
-              href="/login"
-              className="rounded-xl bg-forest-900 px-5 py-2.5 text-xs font-semibold text-cream-50 hover:bg-leaf-600"
-            >
-              Go to Sign In
-            </Link>
-            <Link
-              href="/onboarding"
-              className="rounded-xl border border-sage-border bg-cream-50 px-5 py-2.5 text-xs font-semibold text-forest-900 hover:bg-leaf-100"
-            >
-              Start Onboarding
-            </Link>
-          </div>
-        </div>
-      </div>
-    );
-  }
-
-  const effectiveName = fullNameDraft ?? session.fullName;
-  const effectiveLanguage = languageDraft ?? session.preferredLanguage;
-  const effectiveEmailAlerts = emailAlertsDraft ?? session.emailNotifications;
-  const effectiveSmsAlerts = smsAlertsDraft ?? session.smsAlerts;
-
-  const community = getCommunityById(session.selectedCommunityId);
-  const requestedRoleDef = session.requestedRole
-    ? ROLE_DEFINITIONS[session.requestedRole]
-    : null;
-  const approvedRoleDef = session.approvedRole
-    ? ROLE_DEFINITIONS[session.approvedRole]
-    : null;
-  const statusMeta = VERIFICATION_STATUS_META[session.verificationStatus];
-
-  const handleSave = (event: FormEvent<HTMLFormElement>) => {
+  const handleSave = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
-    updateProfileSettings({
-      fullName: effectiveName.trim() || session.fullName,
-      preferredLanguage: effectiveLanguage,
-      emailNotifications: effectiveEmailAlerts,
-      smsAlerts: effectiveSmsAlerts,
-    });
-    setSavedBanner(true);
+    setSavedBanner(false);
+    setErrorMessage(null);
+    setSaving(true);
+
+    try {
+      const response = await fetch("/api/me", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          fullName: fullName.trim(),
+          fullNameLocal: fullNameLocal.trim() || null,
+          phoneE164: phoneE164.trim() || null,
+          preferredLocale,
+        }),
+      });
+      const payload = (await response.json()) as {
+        ok?: boolean;
+        error?: string;
+        user?: VerifiedAppUser;
+      };
+      if (!response.ok || !payload.ok || !payload.user) {
+        setErrorMessage(payload.error ?? "Unable to save profile changes.");
+        return;
+      }
+      setUser(payload.user);
+      setSavedBanner(true);
+      router.refresh();
+    } catch {
+      setErrorMessage("Network error while updating profile.");
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const handleSignOut = async () => {
+    setLoggingOut(true);
+    try {
+      await fetch("/api/auth/logout", { method: "POST" });
+      router.push("/login");
+      router.refresh();
+    } finally {
+      setLoggingOut(false);
+    }
   };
 
   return (
     <AppDashboardShell
-      role={session.approvedRole}
+      role={user.uiRole}
       activeNavId="account-profile"
       pageTitle="Profile & Account Settings"
-      pageSubtitle="Manage your SAMAGNA profile preferences, review role verification status, and manage session access."
+      pageSubtitle="Manage your SAMAGNA profile details, review server-verified role status, and manage session access."
     >
       <div className="grid gap-6 lg:grid-cols-12">
-        {/* Account Form */}
         <form
           onSubmit={handleSave}
           className="space-y-6 rounded-2xl border border-sage-border/70 bg-white p-6 shadow-sm lg:col-span-7"
@@ -119,7 +104,9 @@ export function ProfileSettingsView() {
                 Personal Details &amp; Preferences
               </h2>
               <p className="text-xs text-earth-600">
-                Changes save locally in Development Preview mode.
+                {user.userCode
+                  ? `Member Code: ${user.userCode}`
+                  : "Authenticated via Supabase Auth"}
               </p>
             </div>
           </div>
@@ -135,9 +122,48 @@ export function ProfileSettingsView() {
               <input
                 id="profile-name"
                 type="text"
-                value={effectiveName}
+                value={fullName}
                 onChange={(e) => {
-                  setFullNameDraft(e.target.value);
+                  setFullName(e.target.value);
+                  setSavedBanner(false);
+                }}
+                className="mt-1.5 w-full rounded-xl border border-warm-border bg-cream-50/40 px-4 py-2.5 text-sm text-forest-950 focus:border-leaf-600 focus:bg-white focus:outline-none focus:ring-2 focus:ring-leaf-500/20"
+              />
+            </div>
+
+            <div>
+              <label
+                htmlFor="profile-name-local"
+                className="block text-sm font-semibold text-forest-950"
+              >
+                Local name (Odia / Regional, optional)
+              </label>
+              <input
+                id="profile-name-local"
+                type="text"
+                value={fullNameLocal}
+                onChange={(e) => {
+                  setFullNameLocal(e.target.value);
+                  setSavedBanner(false);
+                }}
+                className="mt-1.5 w-full rounded-xl border border-warm-border bg-cream-50/40 px-4 py-2.5 text-sm text-forest-950 focus:border-leaf-600 focus:bg-white focus:outline-none focus:ring-2 focus:ring-leaf-500/20"
+              />
+            </div>
+
+            <div>
+              <label
+                htmlFor="profile-phone"
+                className="block text-sm font-semibold text-forest-950"
+              >
+                Phone number (optional)
+              </label>
+              <input
+                id="profile-phone"
+                type="tel"
+                placeholder="+919876543210"
+                value={phoneE164}
+                onChange={(e) => {
+                  setPhoneE164(e.target.value);
                   setSavedBanner(false);
                 }}
                 className="mt-1.5 w-full rounded-xl border border-warm-border bg-cream-50/40 px-4 py-2.5 text-sm text-forest-950 focus:border-leaf-600 focus:bg-white focus:outline-none focus:ring-2 focus:ring-leaf-500/20"
@@ -154,7 +180,7 @@ export function ProfileSettingsView() {
               <input
                 id="profile-email"
                 type="email"
-                value={session.email}
+                value={user.email}
                 disabled
                 className="mt-1.5 w-full cursor-not-allowed rounded-xl border border-warm-border bg-cream-100 px-4 py-2.5 text-sm text-earth-600"
               />
@@ -165,56 +191,32 @@ export function ProfileSettingsView() {
                 htmlFor="profile-language"
                 className="block text-sm font-semibold text-forest-950"
               >
-                Preferred interface language
+                Preferred account language
               </label>
               <select
                 id="profile-language"
-                value={effectiveLanguage}
+                value={preferredLocale}
                 onChange={(e) => {
-                  setLanguageDraft(e.target.value);
+                  setPreferredLocale(e.target.value === "or" ? "or" : "en");
                   setSavedBanner(false);
                 }}
                 className="mt-1.5 w-full rounded-xl border border-warm-border bg-cream-50/40 px-4 py-2.5 text-sm text-forest-950 focus:border-leaf-600 focus:bg-white focus:outline-none focus:ring-2 focus:ring-leaf-500/20"
               >
-                <option value="English">English</option>
-                <option value="Odia">Odia (Regional Label Preview)</option>
-                <option value="Hindi">Hindi (Regional Label Preview)</option>
+                <option value="en">English (en)</option>
+                <option value="or">Odia (or)</option>
               </select>
             </div>
-
-            <div className="rounded-2xl border border-warm-border bg-cream-50 p-4 space-y-3">
-              <div className="flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-forest-900">
-                <Bell className="h-4 w-4 text-leaf-600" />
-                Notification Preferences
-              </div>
-
-              <label className="flex cursor-pointer items-center justify-between gap-3 text-sm text-earth-800">
-                <span>Email updates on role verification &amp; batches</span>
-                <input
-                  type="checkbox"
-                  checked={effectiveEmailAlerts}
-                  onChange={(e) => {
-                    setEmailAlertsDraft(e.target.checked);
-                    setSavedBanner(false);
-                  }}
-                  className="h-4 w-4 accent-forest-900"
-                />
-              </label>
-
-              <label className="flex cursor-pointer items-center justify-between gap-3 text-sm text-earth-800">
-                <span>SMS alerts for weighment &amp; payouts</span>
-                <input
-                  type="checkbox"
-                  checked={effectiveSmsAlerts}
-                  onChange={(e) => {
-                    setSmsAlertsDraft(e.target.checked);
-                    setSavedBanner(false);
-                  }}
-                  className="h-4 w-4 accent-forest-900"
-                />
-              </label>
-            </div>
           </div>
+
+          {errorMessage && (
+            <div
+              role="alert"
+              className="flex items-center gap-2 rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-xs font-semibold text-red-800"
+            >
+              <AlertCircle className="h-4 w-4 shrink-0 text-red-700" />
+              {errorMessage}
+            </div>
+          )}
 
           {savedBanner && (
             <div
@@ -222,16 +224,17 @@ export function ProfileSettingsView() {
               className="flex items-center gap-2 rounded-xl border border-sage-border bg-leaf-100/70 px-4 py-3 text-xs font-semibold text-forest-950"
             >
               <CheckCircle2 className="h-4 w-4 text-leaf-700" />
-              Preferences updated in your Development Preview session.
+              Profile changes saved to PostgreSQL.
             </div>
           )}
 
           <div className="flex flex-wrap items-center justify-between gap-3 border-t border-warm-border pt-4">
             <button
               type="submit"
-              className="rounded-xl bg-forest-900 px-5 py-2.5 text-sm font-semibold text-cream-50 hover:bg-leaf-600"
+              disabled={saving}
+              className="rounded-xl bg-forest-900 px-5 py-2.5 text-sm font-semibold text-cream-50 hover:bg-leaf-600 disabled:opacity-70"
             >
-              Save Preferences
+              {saving ? "Saving..." : "Save Profile"}
             </button>
             {approvedRoleDef && (
               <Link
@@ -244,7 +247,6 @@ export function ProfileSettingsView() {
           </div>
         </form>
 
-        {/* Right Role & Security Card */}
         <div className="space-y-6 lg:col-span-5">
           <section className="rounded-2xl border border-sage-border/70 bg-white p-6 shadow-sm">
             <div className="flex items-center gap-3 border-b border-warm-border pb-4">
@@ -253,45 +255,36 @@ export function ProfileSettingsView() {
               </span>
               <div>
                 <h2 className="font-display text-xl font-semibold text-forest-950">
-                  Community &amp; Role Verification
+                  Server-Verified Role Status
                 </h2>
                 <p className="text-xs text-earth-600">
-                  Read-only access state governed by backend verification.
+                  Read-only access state governed by PostgreSQL IAM assignments.
                 </p>
               </div>
             </div>
 
             <dl className="mt-4 space-y-3 text-xs">
               <div className="rounded-xl bg-cream-50 p-3.5">
-                <dt className="text-earth-600">Assigned Community</dt>
+                <dt className="text-earth-600">Email Verification</dt>
                 <dd className="mt-0.5 text-sm font-semibold text-forest-950">
-                  {community?.title ?? "Not selected yet"}
+                  {user.emailVerified ? "Verified" : "Pending Email Verification"}
                 </dd>
               </div>
 
               <div className="rounded-xl bg-cream-50 p-3.5">
-                <dt className="text-earth-600">Requested Role</dt>
+                <dt className="text-earth-600">Assigned Database Role</dt>
                 <dd className="mt-0.5 font-mono text-sm font-semibold text-forest-950">
-                  {requestedRoleDef?.role ?? "None"}
+                  {user.dbRoleCode ?? "None (Pending Administrator Assignment)"}
                 </dd>
               </div>
 
               <div className="rounded-xl bg-cream-50 p-3.5">
-                <dt className="text-earth-600">Verification Status</dt>
+                <dt className="text-earth-600">Account Status</dt>
                 <dd className="mt-0.5 text-sm font-semibold text-forest-950">
-                  {statusMeta.label}
+                  {user.accountStatus}
                 </dd>
               </div>
             </dl>
-
-            <div className="mt-4">
-              <Link
-                href="/onboarding"
-                className="inline-flex w-full items-center justify-center rounded-xl border border-sage-border bg-cream-50 px-4 py-2.5 text-xs font-semibold text-forest-900 hover:bg-leaf-100"
-              >
-                Review Onboarding &amp; Verification Status
-              </Link>
-            </div>
           </section>
 
           <section className="rounded-lg border border-warm-border bg-white p-6">
@@ -313,20 +306,26 @@ export function ProfileSettingsView() {
               Security &amp; Session Controls
             </div>
             <p className="mt-2 text-xs leading-relaxed text-earth-600">
-              Password changes and multi-factor authentication will connect to
-              Supabase Auth once backend integration is enabled.
+              Your session is managed by Supabase Auth HTTP cookies. Signing out
+              revokes your session across protected routes.
             </p>
-            <button
-              type="button"
-              onClick={() => {
-                signOut();
-                router.push("/login");
-              }}
-              className="mt-4 inline-flex w-full items-center justify-center gap-2 rounded-xl border border-red-200 bg-red-50 px-4 py-2.5 text-xs font-semibold text-red-800 hover:bg-red-100"
-            >
-              <LogOut className="h-4 w-4" />
-              Sign Out of Development Preview
-            </button>
+            <div className="mt-4 flex flex-col gap-2">
+              <Link
+                href="/reset-password"
+                className="inline-flex w-full items-center justify-center rounded-xl border border-sage-border bg-cream-50 px-4 py-2.5 text-xs font-semibold text-forest-900 hover:bg-leaf-100"
+              >
+                Change Password
+              </Link>
+              <button
+                type="button"
+                disabled={loggingOut}
+                onClick={handleSignOut}
+                className="inline-flex w-full items-center justify-center gap-2 rounded-xl border border-red-200 bg-red-50 px-4 py-2.5 text-xs font-semibold text-red-800 hover:bg-red-100 disabled:opacity-70"
+              >
+                <LogOut className="h-4 w-4" />
+                {loggingOut ? "Signing Out..." : "Sign Out"}
+              </button>
+            </div>
           </section>
         </div>
       </div>
