@@ -1,14 +1,12 @@
 import type { Metadata } from "next";
-import { PortalPlaceholder } from "@/components/portals/PortalPlaceholder";
-import { SAMAGNA_PORTALS } from "@/data/samagna";
-
-const portal = SAMAGNA_PORTALS.find((item) => item.id === "transparency")!;
+import { PublicTransparencyPortal } from "@/components/public-transparency/PublicTransparencyPortal";
 
 export const metadata: Metadata = {
-  title: `${portal.name} | SAMAGNA`,
-  description: portal.shortDescription,
+  title: "Public Transparency | SAMAGNA",
+  description:
+    "See where forest products come from, how much passed quality checks, and how communities are paid.",
 };
 
 export default function TransparencyPortalPage() {
-  return <PortalPlaceholder portal={portal} />;
+  return <PublicTransparencyPortal />;
 }

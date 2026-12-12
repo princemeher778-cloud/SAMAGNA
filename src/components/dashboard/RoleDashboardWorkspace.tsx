@@ -9,7 +9,9 @@ import {
   Trash2,
 } from "lucide-react";
 import { AppDashboardShell } from "@/components/dashboard/AppDashboardShell";
+import { RoleQuickActions } from "@/components/dashboard/RoleQuickActions";
 import { useAuthPreview } from "@/components/auth/AuthPreviewProvider";
+import { ModeAndLanguageSwitcher } from "@/components/preferences/ModeAndLanguageSwitcher";
 import { ROLE_DASHBOARD_DATASETS } from "@/data/role-dashboards";
 import { getCommunityById, ROLE_DEFINITIONS } from "@/data/roles";
 import type { UserRole } from "@/types/auth";
@@ -62,7 +64,7 @@ export function RoleDashboardWorkspace({ role }: RoleDashboardWorkspaceProps) {
     >
       <div className="space-y-6">
         {/* Role Personalized Landing Banner */}
-        <section className="rounded-3xl border border-forest-800/15 bg-forest-900 p-6 text-cream-50 shadow-sm sm:p-7">
+        <section className="rounded-lg border border-forest-950/15 bg-forest-950 p-6 text-ivory-50 sm:p-7">
           <div className="flex flex-col justify-between gap-4 lg:flex-row lg:items-center">
             <div>
               <div className="flex flex-wrap items-center gap-2">
@@ -84,14 +86,24 @@ export function RoleDashboardWorkspace({ role }: RoleDashboardWorkspaceProps) {
               </p>
             </div>
 
-            <div className="rounded-2xl border border-white/10 bg-forest-950/70 px-4 py-3 text-xs">
-              <p className="font-semibold text-leaf-200">Active Section</p>
-              <p className="mt-0.5 font-display text-base font-semibold text-white">
-                {activeSection.heading}
-              </p>
+            <div className="flex flex-col items-start gap-3 lg:items-end">
+              <ModeAndLanguageSwitcher compact />
+              <div className="rounded-md border border-white/10 bg-forest-950/70 px-4 py-3 text-xs">
+                <p className="font-semibold text-leaf-200">Active Section</p>
+                <p className="mt-0.5 font-display text-base font-semibold text-white">
+                  {activeSection.heading}
+                </p>
+              </div>
             </div>
           </div>
         </section>
+
+        {/* Role-Specific Picture-Supported Quick Actions */}
+        <RoleQuickActions
+          role={role}
+          onSelectNavId={setActiveNavId}
+          availableNavIds={roleDef.navItems.map((item) => item.id)}
+        />
 
         {/* Role-Specific Demo KPI Cards */}
         <section aria-label="Role Key Metrics">
@@ -99,7 +111,7 @@ export function RoleDashboardWorkspace({ role }: RoleDashboardWorkspaceProps) {
             {dataset.kpis.map((kpi) => (
               <article
                 key={kpi.label}
-                className="rounded-2xl border border-sage-border/70 bg-white p-5 shadow-xs"
+                className="rounded-lg border border-warm-border bg-white p-5"
               >
                 <div className="flex items-start justify-between gap-2">
                   <p className="text-xs font-medium text-earth-600">
@@ -140,7 +152,7 @@ export function RoleDashboardWorkspace({ role }: RoleDashboardWorkspaceProps) {
         </div>
 
         {/* Active Role-Specific Workspace Table/Cards */}
-        <section className="rounded-2xl border border-sage-border/70 bg-white p-5 shadow-sm sm:p-6">
+        <section className="rounded-lg border border-warm-border bg-white p-5 sm:p-6">
           <div className="flex flex-wrap items-start justify-between gap-3 border-b border-warm-border pb-4">
             <div>
               <h3 className="font-display text-xl font-semibold text-forest-950">

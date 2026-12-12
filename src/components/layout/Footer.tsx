@@ -4,38 +4,34 @@ import { PRIMARY_NAV_ITEMS, SAMAGNA_PORTALS } from "@/data/samagna";
 
 export function Footer() {
   return (
-    <footer className="border-t border-forest-800 bg-forest-950 text-cream-50">
-      <div className="mx-auto max-w-7xl px-4 py-14 sm:px-6 lg:px-8 lg:py-16">
+    <footer className="border-t border-canopy-800 bg-forest-950 text-ivory-50">
+      <div className="mx-auto max-w-[1240px] px-4 py-12 sm:px-6 lg:px-8 lg:py-14">
         <div className="grid gap-10 md:grid-cols-2 lg:grid-cols-12">
           {/* Brand Column */}
           <div className="lg:col-span-5">
             <SamagnaLogo variant="light" showSubtitle />
-            <p className="mt-5 max-w-md text-sm leading-relaxed text-cream-100/75">
-              SAMAGNA is an integrated forest produce ecosystem connecting
-              forest-dwelling communities, regional processing centers,
-              AI-assisted quality governance, public provenance transparency,
-              and ethical direct commerce.
+            <p className="mt-4 max-w-md text-sm leading-relaxed text-ivory-50/80">
+              SAMAGNA helps forest communities record their produce, check
+              product quality, track batches from village to warehouse, and
+              connect directly with buyers.
             </p>
-            <div className="mt-6 inline-flex items-center gap-2 rounded-full border border-leaf-500/30 bg-forest-900/80 px-3.5 py-1.5 text-xs font-medium text-leaf-200">
-              <span
-                className="h-2 w-2 rounded-full bg-leaf-500"
-                aria-hidden="true"
-              />
-              Frontend Foundation &bull; Modular Portal Architecture
-            </div>
+            <p className="mt-4 text-xs font-medium text-sage-200">
+              Built for forest collectors, Self-Help Groups, processing centres,
+              buyers, and citizens.
+            </p>
           </div>
 
-          {/* Explore Links */}
+          {/* Website Links */}
           <div className="lg:col-span-3">
-            <h3 className="text-xs font-semibold uppercase tracking-[0.14em] text-leaf-200">
-              Platform Overview
+            <h3 className="font-ui-heading text-xs font-bold uppercase tracking-[0.12em] text-sage-200">
+              Explore
             </h3>
-            <ul className="mt-4 space-y-2.5">
+            <ul className="mt-3.5 space-y-2.5">
               {PRIMARY_NAV_ITEMS.map((item) => (
                 <li key={item.href}>
                   <Link
                     href={item.href}
-                    className="text-sm text-cream-100/80 transition-colors hover:text-white"
+                    className="text-sm text-ivory-50/85 transition-colors hover:text-white"
                   >
                     {item.label}
                   </Link>
@@ -46,15 +42,15 @@ export function Footer() {
 
           {/* Portal Links */}
           <div className="lg:col-span-4">
-            <h3 className="text-xs font-semibold uppercase tracking-[0.14em] text-leaf-200">
-              SAMAGNA Portals
+            <h3 className="font-ui-heading text-xs font-bold uppercase tracking-[0.12em] text-sage-200">
+              Portals
             </h3>
-            <ul className="mt-4 space-y-2.5">
+            <ul className="mt-3.5 space-y-2.5">
               {SAMAGNA_PORTALS.map((portal) => (
                 <li key={portal.id}>
                   <Link
                     href={portal.href}
-                    className="text-sm text-cream-100/80 transition-colors hover:text-white"
+                    className="text-sm text-ivory-50/85 transition-colors hover:text-white"
                   >
                     {portal.name}
                   </Link>
@@ -64,12 +60,9 @@ export function Footer() {
           </div>
         </div>
 
-        <div className="mt-12 flex flex-col items-start justify-between gap-4 border-t border-forest-800/90 pt-8 text-xs text-cream-100/60 sm:flex-row sm:items-center">
-          <p>
-            &copy; 2026 SAMAGNA Forest Produce Network. Built for community
-            stewardship &amp; supply-chain transparency.
-          </p>
-          <p>Deep Green &bull; Leaf Green &bull; Warm Cream Design System</p>
+        <div className="mt-10 flex flex-col items-start justify-between gap-3 border-t border-canopy-800 pt-6 text-xs text-ivory-50/70 sm:flex-row sm:items-center">
+          <p>&copy; 2026 SAMAGNA Forest Produce Network.</p>
+          <p>Community-first forest produce records and open transparency.</p>
         </div>
       </div>
     </footer>

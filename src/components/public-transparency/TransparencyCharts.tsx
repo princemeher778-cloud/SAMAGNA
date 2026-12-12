@@ -27,11 +27,11 @@ export function CollectionTrendChart({ records }: CollectionTrendChartProps) {
     <div className="rounded-2xl border border-sage-border/70 bg-cream-50/60 p-5">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div>
-          <h3 className="font-display text-base font-semibold text-forest-950">
-            Collection Trend by Reporting Period
+          <h3 className="font-display text-base font-normal text-forest-950">
+            How much produce has been collected?
           </h3>
           <p className="text-xs text-earth-600">
-            Aggregated produce volume (kg) for active filter selection
+            Total kilograms recorded in each quarter (demo data)
           </p>
         </div>
         <span className="rounded-md bg-white px-2.5 py-0.5 font-mono text-[10px] font-semibold text-leaf-700 ring-1 ring-warm-border">
@@ -174,11 +174,11 @@ export function QualityTrendChart({ records }: QualityTrendChartProps) {
     <div className="rounded-2xl border border-sage-border/70 bg-cream-50/60 p-5">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div>
-          <h3 className="font-display text-base font-semibold text-forest-950">
-            Quality Inspection Trend (Accepted vs. Rejected)
+          <h3 className="font-display text-base font-normal text-forest-950">
+            How much has passed quality checks?
           </h3>
           <p className="text-xs text-earth-600">
-            Aggregated inspected batch outcomes across quarters
+            Accepted vs. rejected kilograms across quarters (demo data)
           </p>
         </div>
         <div className="flex items-center gap-3 text-[11px] font-semibold">

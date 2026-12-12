@@ -645,12 +645,12 @@ export function PublicTransparencyPortal() {
           >
             <div className="flex flex-wrap items-center justify-between gap-2 border-b border-warm-border pb-4">
               <div>
-                <h2 className="font-display text-2xl font-semibold text-forest-950">
-                  2. Collection Transparency
+                <h2 className="font-display text-2xl font-normal text-forest-950">
+                  2. Where does the produce come from?
                 </h2>
                 <p className="mt-1 text-sm text-earth-600">
-                  Aggregated forest produce intake by category, district, and
-                  reporting period.
+                  How much forest produce was collected by district, produce
+                  type, and quarter.
                 </p>
               </div>
               <span className="rounded-full bg-cream-100 px-3 py-1 font-mono text-[11px] font-semibold text-forest-900 ring-1 ring-warm-border">
@@ -714,8 +714,8 @@ export function PublicTransparencyPortal() {
           >
             <div className="flex flex-wrap items-center justify-between gap-2 border-b border-warm-border pb-4">
               <div>
-                <h2 className="font-display text-2xl font-semibold text-forest-950">
-                  3. Price Transparency
+                <h2 className="font-display text-2xl font-normal text-forest-950">
+                  3. What prices are paid for forest produce?
                 </h2>
                 <p className="mt-1 text-sm text-earth-600">
                   Indicative demo produce prices alongside verified statutory MSP

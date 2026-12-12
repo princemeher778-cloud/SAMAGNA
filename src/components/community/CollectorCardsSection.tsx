@@ -38,7 +38,7 @@ export function CollectorCardsSection() {
   return (
     <section
       aria-labelledby="collector-info-heading"
-      className="rounded-2xl border border-sage-border/70 bg-white p-5 shadow-sm sm:p-6"
+      className="rounded-lg border border-warm-border bg-white p-5 sm:p-6"
     >
       <div className="flex flex-col gap-4 border-b border-warm-border pb-4 sm:flex-row sm:items-center sm:justify-between">
         <div>

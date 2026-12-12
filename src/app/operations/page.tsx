@@ -1,14 +1,22 @@
 import type { Metadata } from "next";
-import { PortalPlaceholder } from "@/components/portals/PortalPlaceholder";
-import { SAMAGNA_PORTALS } from "@/data/samagna";
-
-const portal = SAMAGNA_PORTALS.find((item) => item.id === "operations")!;
+import { Navbar } from "@/components/layout/Navbar";
+import { Footer } from "@/components/layout/Footer";
+import { OperationsPortalView } from "@/components/portals/OperationsPortalView";
 
 export const metadata: Metadata = {
-  title: `${portal.name} | SAMAGNA`,
-  description: portal.shortDescription,
+  title: "Sorting and Quality Checks | SAMAGNA",
+  description:
+    "Log incoming produce, sort and grade batches, run quality checks, and manage product transport.",
 };
 
 export default function OperationsPortalPage() {
-  return <PortalPlaceholder portal={portal} />;
+  return (
+    <div className="flex min-h-screen flex-col bg-ivory-50">
+      <Navbar />
+      <main className="flex-1">
+        <OperationsPortalView />
+      </main>
+      <Footer />
+    </div>
+  );
 }

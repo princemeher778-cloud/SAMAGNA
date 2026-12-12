@@ -1,42 +1,79 @@
 @import "tailwindcss";
 
 :root {
-  --bg-cream: #faf7f0;
-  --bg-cream-muted: #f2ecdf;
-  --bg-white: #ffffff;
-  --forest-950: #0c2418;
-  --forest-900: #123322;
-  --forest-800: #1b4332;
-  --leaf-700: #245840;
-  --leaf-600: #2d6a4f;
-  --leaf-500: #40916c;
-  --leaf-200: #d1e7d8;
-  --leaf-100: #e9f3ec;
-  --earth-900: #1c241d;
-  --earth-700: #3d4a3f;
-  --earth-600: #556358;
-  --border-warm: #e3dbcc;
-  --border-sage: #d3e1d6;
+  /* Core SAMAGNA Brand Palette */
+  --forest-primary: #102D20;
+  --canopy-secondary: #204B36;
+  --sage-supporting: #71947B;
+  --ivory-main: #F6F3EA;
+  --sand-secondary: #E7E0D2;
+  --earth-accent: #B57C4B;
+
+  /* Extended Accessible Neutrals & Surfaces */
+  --surface-white: #FFFFFF;
+  --surface-ivory: #F6F3EA;
+  --surface-sand: #E7E0D2;
+  --surface-sage-tint: #EDF2EE;
+  --surface-earth-tint: #F7EFE7;
+
+  --text-primary: #102D20;
+  --text-secondary: #32443A;
+  --text-muted: #53655A;
+  --border-subtle: #D8D0C0;
+  --border-strong: #B8AE9A;
+  --border-sage: #C4D4C8;
+
+  /* Status Tokens (Always paired with icon + text) */
+  --status-success-bg: #E6F1EA;
+  --status-success-text: #14432C;
+  --status-success-border: #A8CBB5;
+
+  --status-warning-bg: #FBF3E4;
+  --status-warning-text: #6E4716;
+  --status-warning-border: #E5C896;
+
+  --status-danger-bg: #FCECEB;
+  --status-danger-text: #7F231E;
+  --status-danger-border: #E5B4B0;
+
+  --status-info-bg: #EAF1F4;
+  --status-info-text: #1B4659;
+  --status-info-border: #B5CED9;
 }
 
 @theme inline {
-  --color-cream-50: var(--bg-cream);
-  --color-cream-100: var(--bg-cream-muted);
-  --color-forest-950: var(--forest-950);
-  --color-forest-900: var(--forest-900);
-  --color-forest-800: var(--forest-800);
-  --color-leaf-700: var(--leaf-700);
-  --color-leaf-600: var(--leaf-600);
-  --color-leaf-500: var(--leaf-500);
-  --color-leaf-200: var(--leaf-200);
-  --color-leaf-100: var(--leaf-100);
-  --color-earth-900: var(--earth-900);
-  --color-earth-700: var(--earth-700);
-  --color-earth-600: var(--earth-600);
-  --color-warm-border: var(--border-warm);
+  /* Brand Tokens */
+  --color-forest-950: var(--forest-primary);
+  --color-forest-900: var(--forest-primary);
+  --color-forest-800: var(--canopy-secondary);
+  --color-canopy-800: var(--canopy-secondary);
+  --color-sage-500: var(--sage-supporting);
+  --color-sage-200: #D5E2D8;
+  --color-sage-100: var(--surface-sage-tint);
+  --color-ivory-50: var(--ivory-main);
+  --color-sand-100: var(--sand-secondary);
+  --color-earth-accent: var(--earth-accent);
+  --color-earth-tint: var(--surface-earth-tint);
+
+  /* Compatibility aliases for existing utility classes */
+  --color-cream-50: var(--ivory-main);
+  --color-cream-100: var(--sand-secondary);
+  --color-leaf-700: var(--canopy-secondary);
+  --color-leaf-600: var(--canopy-secondary);
+  --color-leaf-500: var(--sage-supporting);
+  --color-leaf-200: #D5E2D8;
+  --color-leaf-100: var(--surface-sage-tint);
+  --color-earth-900: var(--text-primary);
+  --color-earth-700: var(--text-secondary);
+  --color-earth-600: var(--text-muted);
+  --color-warm-border: var(--border-subtle);
   --color-sage-border: var(--border-sage);
-  --font-sans: var(--font-jakarta);
-  --font-display: var(--font-fraunces);
+
+  /* Typography */
+  --font-serif: var(--font-serif);
+  --font-display: var(--font-serif);
+  --font-heading: var(--font-heading);
+  --font-sans: var(--font-sans-body);
   --font-mono: var(--font-geist-mono);
 }
 
@@ -45,11 +82,29 @@ html {
 }
 
 body {
-  background-color: var(--bg-cream);
-  color: var(--earth-900);
-  font-family: var(--font-jakarta), ui-sans-serif, system-ui, sans-serif;
+  background-color: var(--ivory-main);
+  color: var(--text-primary);
+  font-family: var(--font-sans-body), var(--font-odia), var(--font-devanagari), ui-sans-serif, system-ui, sans-serif;
+  line-height: 1.55;
+  overflow-x: hidden;
 }
 
-.font-display {
-  font-family: var(--font-fraunces), ui-serif, Georgia, serif;
+.font-display,
+.font-editorial {
+  font-family: var(--font-serif), ui-serif, Georgia, serif;
+  letter-spacing: -0.01em;
+}
+
+.font-ui-heading {
+  font-family: var(--font-heading), var(--font-sans-body), ui-sans-serif, sans-serif;
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
+/* Clear accessible keyboard focus */
+:focus-visible {
+  outline: 2px solid var(--canopy-secondary);
+  outline-offset: 2px;
 }

@@ -1,14 +1,22 @@
 import type { Metadata } from "next";
-import { PortalPlaceholder } from "@/components/portals/PortalPlaceholder";
-import { SAMAGNA_PORTALS } from "@/data/samagna";
-
-const portal = SAMAGNA_PORTALS.find((item) => item.id === "marketplace")!;
+import { Navbar } from "@/components/layout/Navbar";
+import { Footer } from "@/components/layout/Footer";
+import { MarketplaceCatalog } from "@/components/marketplace/MarketplaceCatalog";
 
 export const metadata: Metadata = {
-  title: `${portal.name} | SAMAGNA`,
-  description: portal.shortDescription,
+  title: "Marketplace | SAMAGNA",
+  description:
+    "Browse verified forest produce with clear origin, grade, weight, and price details.",
 };
 
 export default function MarketplacePortalPage() {
-  return <PortalPlaceholder portal={portal} />;
+  return (
+    <div className="flex min-h-screen flex-col bg-ivory-50">
+      <Navbar />
+      <main className="flex-1">
+        <MarketplaceCatalog />
+      </main>
+      <Footer />
+    </div>
+  );
 }

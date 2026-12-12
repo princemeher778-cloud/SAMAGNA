@@ -13,6 +13,7 @@ import {
 } from "lucide-react";
 import { AppDashboardShell } from "@/components/dashboard/AppDashboardShell";
 import { useAuthPreview } from "@/components/auth/AuthPreviewProvider";
+import { ModeAndLanguageSwitcher } from "@/components/preferences/ModeAndLanguageSwitcher";
 import {
   getCommunityById,
   getDashboardPathForRole,
@@ -290,6 +291,19 @@ export function ProfileSettingsView() {
               >
                 Review Onboarding &amp; Verification Status
               </Link>
+            </div>
+          </section>
+
+          <section className="rounded-lg border border-warm-border bg-white p-6">
+            <h2 className="font-ui-heading text-base font-bold text-forest-950">
+              Interface Mode &amp; Language
+            </h2>
+            <p className="mt-1 text-xs leading-relaxed text-earth-600">
+              Choose Easy Mode or Standard Mode and your preferred language.
+              Switching modes does not change your role permissions.
+            </p>
+            <div className="mt-4">
+              <ModeAndLanguageSwitcher showDescriptions />
             </div>
           </section>
 
