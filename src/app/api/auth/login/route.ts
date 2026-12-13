@@ -1,109 +1,126 @@
-import { NextResponse, type NextRequest } from "next/server";
-import { createSupabaseServerClient } from "@/lib/supabase/server";
-import { isSupabaseAuthConfigured } from "@/lib/supabase/config";
-import { loginSchema } from "@/lib/auth/validation";
+import { NextRequest, NextResponse } from 'next/server';
+import { z } from 'zod';
 import {
-  ensureIamUserForSupabaseAuth,
-  getVerifiedAppSession,
-  recordLoginAuditEvent,
-} from "@/lib/auth/profile-sync";
-import { getDashboardPathForRole } from "@/data/roles";
-import { sanitizeRedirectPath } from "@/lib/auth/redirects";
+  authenticateCredentials,
+  createSessionToken,
+  SESSION_COOKIE_NAME,
+  SESSION_MAX_AGE_SECONDS,
+} from '@/lib/server/auth';
 
-export async function POST(request: NextRequest) {
-  if (!isSupabaseAuthConfigured()) {
+import { checkRateLimit, resetRateLimit } from '@/lib/server/rateLimit';
+
+export const dynamic = 'force-dynamic';
+
+const LoginInputSchema = z.object({
+  username: z.string().min(1, 'Username is required'),
+  password: z.string().min(1, 'Password is required'),
+});
+
+export async function POST(req: NextRequest) {
+  // Apply sliding-window rate limiting (10 attempts per minute per IP / client)
+  const clientIp = req.headers.get('x-forwarded-for')?.split(',')[0].trim() || 'anonymous-client';
+  const rateLimit = checkRateLimit(clientIp, 'auth-login', { windowMs: 60_000, maxRequests: 10 });
+  if (!rateLimit.allowed) {
     return NextResponse.json(
       {
-        error:
-          "Authentication service is not configured. Please contact the administrator.",
+        error: 'RATE_LIMIT_EXCEEDED',
+        message: `Too many login attempts. Please wait ${rateLimit.resetInSeconds} seconds before trying again.`,
       },
-      { status: 503 },
+      {
+        status: 429,
+        headers: {
+          'Retry-After': String(rateLimit.resetInSeconds),
+          'X-RateLimit-Limit': String(rateLimit.limit),
+          'X-RateLimit-Remaining': String(rateLimit.remaining),
+        },
+      }
     );
   }
 
-  let body: unknown;
+  let bodyJson: unknown;
   try {
-    body = await request.json();
+    bodyJson = await req.json();
   } catch {
-    return NextResponse.json({ error: "Invalid request payload." }, { status: 400 });
+    return NextResponse.json(
+      { error: 'INVALID_JSON', message: 'Malformed JSON payload' },
+      { status: 400 }
+    );
   }
 
-  const parsed = loginSchema.safeParse(body);
+  const parsed = LoginInputSchema.safeParse(bodyJson);
   if (!parsed.success) {
     return NextResponse.json(
-      {
-        error: parsed.error.issues[0]?.message ?? "Invalid login credentials.",
-        fieldErrors: parsed.error.flatten().fieldErrors,
-      },
-      { status: 400 },
+      { error: 'VALIDATION_FAILED', message: 'Username and password required' },
+      { status: 422 }
     );
   }
 
-  const { email, password } = parsed.data;
-  const supabase = await createSupabaseServerClient();
+  const { username, password } = parsed.data;
 
-  const { data, error } = await supabase.auth.signInWithPassword({
-    email,
-    password,
-  });
-
-  if (error || !data.user) {
-    await recordLoginAuditEvent({
-      attemptedIdentifier: email,
-      eventType: "LOGIN_FAILED",
-      failureReason: error?.message ?? "Invalid credentials",
-    });
-    const isUnconfirmed = error?.message.toLowerCase().includes("email not confirmed");
+  // Authenticate against database or safe test registry
+  const authResult = await authenticateCredentials(username, password);
+  if (!authResult.success || !authResult.user) {
+    if (authResult.error === 'SERVER_CONFIGURATION_ERROR') {
+      return NextResponse.json(
+        {
+          error: 'SERVER_CONFIGURATION_ERROR',
+          message: 'Authentication service temporarily unavailable due to server configuration.',
+        },
+        { status: 500 }
+      );
+    }
+    if (authResult.error === 'AUTHENTICATION_SERVICE_ERROR') {
+      return NextResponse.json(
+        {
+          error: 'AUTHENTICATION_SERVICE_ERROR',
+          message: 'Authentication service temporarily unavailable. Database connection error.',
+        },
+        { status: 503 }
+      );
+    }
     return NextResponse.json(
       {
-        error: isUnconfirmed
-          ? "Please verify your email address before signing in."
-          : "Invalid email or password.",
+        error: 'INVALID_CREDENTIALS',
+        message: 'Invalid username or password. Check credentials and retry.',
       },
-      { status: 401 },
+      { status: 401 }
     );
   }
 
-  let iamUserId: string | null = null;
+  // Reset failed attempt counter on successful login
+  resetRateLimit(clientIp, 'auth-login');
+
+  // Create cryptographically signed session token
+  let token: string;
   try {
-    const iamUser = await ensureIamUserForSupabaseAuth(data.user);
-    iamUserId = iamUser?.id ?? null;
-  } catch {
-    // DB sync fallback handled in getVerifiedAppSession
-  }
-
-  await recordLoginAuditEvent({
-    userId: iamUserId,
-    attemptedIdentifier: email,
-    eventType: "LOGIN_SUCCESS",
-  });
-
-  const appSession = await getVerifiedAppSession();
-  if (appSession && appSession.accountStatus !== "ACTIVE") {
-    await supabase.auth.signOut();
+    token = await createSessionToken(authResult.user);
+  } catch (err) {
+    console.error('Authentication token creation failed:', err instanceof Error ? err.message : 'Configuration error');
     return NextResponse.json(
-      { error: "This account is suspended or deactivated. Contact an administrator." },
-      { status: 403 },
+      {
+        error: 'SERVER_CONFIGURATION_ERROR',
+        message: 'Authentication service temporarily unavailable.',
+      },
+      { status: 500 }
     );
   }
 
-  const requestedNext = request.nextUrl.searchParams.get("next");
-  const defaultDestination = appSession?.uiRole
-    ? getDashboardPathForRole(appSession.uiRole)
-    : "/dashboard/profile";
-
-  const redirectTo = sanitizeRedirectPath(requestedNext, defaultDestination);
-
-  return NextResponse.json({
-    ok: true,
-    redirectTo,
-    user: appSession
-      ? {
-          email: appSession.email,
-          fullName: appSession.fullName,
-          role: appSession.uiRole,
-          dbRoleCode: appSession.dbRoleCode,
-        }
-      : null,
+  // Return user info and set secure HTTP-only session cookie
+  const response = NextResponse.json({
+    success: true,
+    user: authResult.user,
+    token, // Also return in body for mobile / API client bearer auth
   });
+
+  response.cookies.set({
+    name: SESSION_COOKIE_NAME,
+    value: token,
+    httpOnly: true,
+    sameSite: 'lax',
+    secure: process.env.NODE_ENV === 'production',
+    path: '/',
+    maxAge: SESSION_MAX_AGE_SECONDS,
+  });
+
+  return response;
 }

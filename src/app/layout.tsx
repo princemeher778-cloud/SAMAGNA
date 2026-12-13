@@ -1,67 +1,86 @@
-import type { Metadata } from "next";
-import {
-  DM_Serif_Display,
-  Geist_Mono,
-  Inter,
-  Manrope,
-  Noto_Sans_Devanagari,
-  Noto_Sans_Oriya,
-} from "next/font/google";
-import { AuthPreviewProvider } from "@/components/auth/AuthPreviewProvider";
-import { InterfacePreferencesProvider } from "@/components/preferences/InterfacePreferencesProvider";
-import "./globals.css";
+import type { Metadata } from 'next';
+import { Fraunces, Manrope, IBM_Plex_Mono } from 'next/font/google';
+import './globals.css';
+import nextDynamic from 'next/dynamic';
+import { BanaSetuProvider } from '../context/BanaSetuContext';
 
-const dmSerifDisplay = DM_Serif_Display({
-  variable: "--font-serif",
-  subsets: ["latin"],
-  weight: ["400"],
+const MaitriyamLauncher = nextDynamic(
+  () => import('@/components/maitriyam/MaitriyamLauncher'),
+  { ssr: false }
+);
+
+const fraunces = Fraunces({
+  subsets: ['latin'],
+  variable: '--font-serif',
+  display: 'swap',
 });
 
 const manrope = Manrope({
-  variable: "--font-heading",
-  subsets: ["latin"],
-  weight: ["500", "600", "700", "800"],
+  subsets: ['latin'],
+  variable: '--font-sans',
+  display: 'swap',
 });
 
-const inter = Inter({
-  variable: "--font-sans-body",
-  subsets: ["latin"],
-  weight: ["400", "500", "600", "700"],
+const ibmPlexMono = IBM_Plex_Mono({
+  weight: ['400', '500', '600', '700'],
+  subsets: ['latin'],
+  variable: '--font-mono',
+  display: 'swap',
 });
 
-const notoOriya = Noto_Sans_Oriya({
-  variable: "--font-odia",
-  subsets: ["oriya"],
-  weight: ["400", "600", "700"],
-});
-
-const notoDevanagari = Noto_Sans_Devanagari({
-  variable: "--font-devanagari",
-  subsets: ["devanagari"],
-  weight: ["400", "600", "700"],
-});
-
-const geistMono = Geist_Mono({
-  variable: "--font-geist-mono",
-  subsets: ["latin"],
-});
+export const dynamic = 'force-dynamic';
 
 export const metadata: Metadata = {
-  title: "SAMAGNA | Connecting Forest Communities to Better Markets",
-  description:
-    "SAMAGNA helps forest communities record their produce, check quality, track products, and connect directly with buyers.",
+  metadataBase: new URL(process.env.NEXT_PUBLIC_APP_URL || 'https://samagna.gov.in'),
+  title: 'Samagna · ସମଗ୍ନ — From the Forest to the Marketplace',
+  description: 'Verified minor forest produce procurement, transparent custodial tracking, and institutional B2B trade connecting tribal gatherers across Odisha directly to enterprise buyers.',
+  alternates: {
+    canonical: '/',
+  },
+  icons: {
+    icon: '/icon.svg',
+    shortcut: '/icon.svg',
+    apple: '/icon.svg',
+  },
+  openGraph: {
+    title: 'Samagna · ସମଗ୍ନ — Value-Chain Platform for Minor Forest Produce',
+    description: 'Procurement, custody tracking, and enterprise B2B trade under COOP statutory protections.',
+    url: 'https://samagna.gov.in',
+    siteName: 'Samagna Platform',
+    locale: 'en_IN',
+    type: 'website',
+    images: [
+      {
+        url: '/demo/banasetu-demo-poster.jpg',
+        width: 1280,
+        height: 720,
+        alt: 'Samagna · ସମଗ୍ନ Forest-to-Market Platform Overview',
+      },
+    ],
+  },
+  twitter: {
+    card: 'summary_large_image',
+    title: 'Samagna · ସମଗ୍ନ — Value-Chain Platform for Minor Forest Produce',
+    description: 'Verified minor forest produce procurement, transparent custodial tracking, and institutional B2B trade.',
+    images: ['/demo/banasetu-demo-poster.jpg'],
+  },
 };
 
-export default function RootLayout({ children }: LayoutProps<"/">) {
+export default function RootLayout({
+  children,
+}: {
+  children: React.ReactNode;
+}) {
   return (
     <html
       lang="en"
-      className={`${dmSerifDisplay.variable} ${manrope.variable} ${inter.variable} ${notoOriya.variable} ${notoDevanagari.variable} ${geistMono.variable} h-full antialiased`}
+      className={`${fraunces.variable} ${manrope.variable} ${ibmPlexMono.variable} bg-bg text-ink antialiased selection:bg-cream selection:text-forest`}
     >
-      <body className="min-h-full flex flex-col bg-ivory-50 text-forest-950 selection:bg-sage-200 selection:text-forest-950">
-        <AuthPreviewProvider>
-          <InterfacePreferencesProvider>{children}</InterfacePreferencesProvider>
-        </AuthPreviewProvider>
+      <body className="min-h-dvh bg-bg text-ink font-sans selection:bg-cream selection:text-forest">
+        <BanaSetuProvider>
+          {children}
+          <MaitriyamLauncher />
+        </BanaSetuProvider>
       </body>
     </html>
   );

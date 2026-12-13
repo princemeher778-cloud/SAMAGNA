@@ -1,304 +1,163 @@
-import crypto from "node:crypto";
-import { NextResponse } from "next/server";
-import { AuthError, requireAuthenticatedUser } from "@/lib/auth/authorization";
-import { handleAuthError } from "@/lib/auth/require-permission";
-import { getScopeIds, hasStateWideScope } from "@/lib/auth/scope";
-import { recordAuditLog } from "@/lib/audit/audit-log";
-import { getDb } from "@/lib/db";
-import type { CanonicalRoleCode } from "@/lib/auth/roles";
-import { createShipmentSchema } from "@/lib/logistics/validation";
+import { NextRequest, NextResponse } from 'next/server';
+import {
+  getCommercialShipments,
+  getCommercialShipmentById,
+  createCommercialShipment,
+  confirmShipmentPickup,
+  confirmShipmentDispatch,
+  confirmShipmentDelivery,
+  reportShipmentException,
+  cancelShipment,
+} from '@/lib/server/logistics';
 
-const LOGISTICS_READ_ROLES: readonly CanonicalRoleCode[] = [
-  "LOGISTICS_OPERATOR",
-  "WAREHOUSE_MANAGER",
-  "COLLECTION_MANAGER",
-  "SUPERVISOR_ADMIN",
-  "SUPER_ADMIN",
-  "AUDIT_REVIEWER",
-];
+export const dynamic = 'force-dynamic';
 
-const LOGISTICS_WRITE_ROLES: readonly CanonicalRoleCode[] = [
-  "LOGISTICS_OPERATOR",
-  "WAREHOUSE_MANAGER",
-  "COLLECTION_MANAGER",
-  "SUPERVISOR_ADMIN",
-  "SUPER_ADMIN",
-];
-
-export async function GET() {
+export async function GET(req: NextRequest) {
   try {
-    const actor = await requireAuthenticatedUser();
-    if (!actor.roleCode || !LOGISTICS_READ_ROLES.includes(actor.roleCode)) {
-      throw new AuthError(
-        403,
-        "FORBIDDEN",
-        "You do not have permission to view logistics shipments.",
+    const { searchParams } = new URL(req.url);
+    const id = searchParams.get('id');
+    const carrierId = searchParams.get('carrierId') || undefined;
+    const sourceReferenceId = searchParams.get('sourceReferenceId') || undefined;
+    const lotReference = searchParams.get('lotReference') || undefined;
+    const status = searchParams.get('status') as any;
+
+    if (id) {
+      const shipment = await getCommercialShipmentById(id);
+      if (!shipment) {
+        return NextResponse.json({ success: false, error: 'SHIPMENT_NOT_FOUND' }, { status: 404 });
+      }
+      return NextResponse.json({ success: true, shipment });
+    }
+
+    const shipments = await getCommercialShipments({ carrierId, sourceReferenceId, lotReference, status });
+    return NextResponse.json({ success: true, count: shipments.length, shipments });
+  } catch (err: any) {
+    return NextResponse.json({ success: false, error: err.message }, { status: 500 });
+  }
+}
+
+export async function POST(req: NextRequest) {
+  try {
+    const body = await req.json();
+
+    if (!body.carrierId || !body.vehicleNumber || !body.driverName || !body.sourceReferenceId || !body.lotReference || !body.dispatchedQuantityKg) {
+      return NextResponse.json(
+        {
+          success: false,
+          error: 'MISSING_REQUIRED_FIELDS',
+          message: 'carrierId, vehicleNumber, driverName, sourceReferenceId, lotReference, and dispatchedQuantityKg are required.',
+        },
+        { status: 422 }
       );
     }
 
-    const db = getDb();
-    const isGlobal =
-      hasStateWideScope(actor) || actor.roleCode === "SUPER_ADMIN";
-    const centreIds = getScopeIds(actor, "COLLECTION_CENTRE");
-    const warehouseIds = getScopeIds(actor, "WAREHOUSE");
-
-    const shipmentScope = isGlobal
-      ? {}
-      : {
-          OR: [
-            ...(centreIds.length > 0 ? [{ originCentreId: { in: centreIds } }] : []),
-            ...(warehouseIds.length > 0
-              ? [
-                  { originWarehouseId: { in: warehouseIds } },
-                  { destinationWarehouseId: { in: warehouseIds } },
-                ]
-              : []),
-          ],
-        };
-
-    const [shipments, readyBatches, operators, vehicles, warehouses] =
-      await Promise.all([
-        db.logisticsShipment.findMany({
-          where: shipmentScope,
-          orderBy: { createdAt: "desc" },
-          take: 50,
-          select: {
-            id: true,
-            shipmentCode: true,
-            status: true,
-            sealTagRef: true,
-            waybillNumber: true,
-            dispatchedNetGrams: true,
-            dispatchedGrossGrams: true,
-            dispatchedAt: true,
-            deliveredAt: true,
-            operator: { select: { name: true, operatorCode: true } },
-            vehicle: { select: { registrationPlate: true, vehicleType: true } },
-            destinationWarehouse: { select: { nameEn: true, warehouseCode: true } },
-            items: {
-              select: {
-                id: true,
-                dispatchedGrams: true,
-                batch: { select: { batchCode: true } },
-              },
-            },
-            trackingEvents: {
-              orderBy: { occurredAt: "desc" },
-              take: 5,
-              select: {
-                id: true,
-                eventType: true,
-                locationLabel: true,
-                notes: true,
-                occurredAt: true,
-              },
-            },
-          },
-        }),
-        db.produceBatch.findMany({
-          where: { status: "QC_PASSED" },
-          orderBy: { createdAt: "desc" },
-          take: 50,
-          select: {
-            id: true,
-            batchCode: true,
-            totalNetGrams: true,
-            centreId: true,
-            product: { select: { nameEn: true } },
-          },
-        }),
-        db.logisticsOperator.findMany({
-          where: { isActive: true },
-          select: { id: true, name: true, operatorCode: true },
-        }),
-        db.logisticsVehicle.findMany({
-          where: { isActive: true },
-          select: { id: true, operatorId: true, registrationPlate: true, vehicleType: true },
-        }),
-        db.geoWarehouse.findMany({
-          where: { status: "ACTIVE" },
-          select: { id: true, nameEn: true, warehouseCode: true },
-        }),
-      ]);
+    const shipment = await createCommercialShipment({
+      waybillNumber: body.waybillNumber || null,
+      carrierId: body.carrierId,
+      vehicleNumber: body.vehicleNumber,
+      driverName: body.driverName,
+      driverPhone: body.driverPhone || '+91-0000000000',
+      driverLicenseNumber: body.driverLicenseNumber || null,
+      sourceType: body.sourceType || 'PURCHASE_ORDER',
+      sourceReferenceId: body.sourceReferenceId,
+      lotReference: body.lotReference,
+      produceName: body.produceName || 'Minor Forest Produce',
+      dispatchedQuantityKg: Number(body.dispatchedQuantityKg),
+      originFacilityId: body.originFacilityId || 'BRP-01',
+      originFacilityName: body.originFacilityName || 'Baripada Central Depot',
+      originAddress: body.originAddress || 'Station Road, Baripada',
+      destinationFacilityId: body.destinationFacilityId || null,
+      destinationFacilityName: body.destinationFacilityName || 'Destination Terminal',
+      destinationAddress: body.destinationAddress || 'Destination Address',
+      sealTagIds: Array.isArray(body.sealTagIds) ? body.sealTagIds : [body.sealTagIds || 'SEAL-DEFAULT-01'],
+      tarpaulinSecured: body.tarpaulinSecured !== undefined ? Boolean(body.tarpaulinSecured) : true,
+      estimatedArrivalDate: body.estimatedArrivalDate || new Date(Date.now() + 3 * 86400000).toISOString(),
+      distanceKm: Number(body.distanceKm || 120.0),
+      supportingDocuments: Array.isArray(body.supportingDocuments) ? body.supportingDocuments : [],
+    });
 
     return NextResponse.json({
-      shipments: shipments.map((s) => ({
-        ...s,
-        dispatchedNetGrams: Number(s.dispatchedNetGrams),
-        dispatchedGrossGrams: Number(s.dispatchedGrossGrams),
-        items: s.items.map((i) => ({
-          ...i,
-          dispatchedGrams: Number(i.dispatchedGrams),
-        })),
-      })),
-      readyBatches: readyBatches.map((b) => ({
-        ...b,
-        totalNetGrams: Number(b.totalNetGrams),
-      })),
-      operators,
-      vehicles,
-      warehouses,
+      success: true,
+      message: 'Commercial shipment created and linked to custody record.',
+      shipment,
     });
-  } catch (error) {
-    return handleAuthError(error);
+  } catch (err: any) {
+    const status = err.message.includes('UNVERIFIED_CARRIER_BLOCKED') || err.message.includes('CUSTODY_LINKAGE_REQUIRED') ? 403 : 500;
+    return NextResponse.json({ success: false, error: err.message }, { status });
   }
 }
 
-export async function POST(request: Request) {
+export async function PATCH(req: NextRequest) {
   try {
-    const actor = await requireAuthenticatedUser();
-    if (!actor.roleCode || !LOGISTICS_WRITE_ROLES.includes(actor.roleCode)) {
-      throw new AuthError(
-        403,
-        "FORBIDDEN",
-        "You do not have permission to create logistics shipments.",
-      );
-    }
+    const body = await req.json();
+    const { action, shipmentId, actor = 'Logistics Officer', ...params } = body;
 
-    const body = await request.json().catch(() => null);
-    const parsed = createShipmentSchema.safeParse(body);
-    if (!parsed.success) {
+    if (!shipmentId || !action) {
       return NextResponse.json(
-        {
-          error: "Invalid shipment payload.",
-          details: parsed.error.flatten().fieldErrors,
-        },
-        { status: 400 },
+        { success: false, error: 'MISSING_FIELDS', message: 'shipmentId and action are required.' },
+        { status: 422 }
       );
     }
 
-    const db = getDb();
-    const {
-      operatorId,
-      vehicleId,
-      batchIds,
-      destinationWarehouseId,
-      destinationAddress,
-      sealTagRef,
-      waybillNumber,
-      dispatchedGrossGrams,
-    } = parsed.data;
-
-    const batches = await db.produceBatch.findMany({
-      where: { id: { in: batchIds } },
-      select: {
-        id: true,
-        batchCode: true,
-        centreId: true,
-        status: true,
-        totalNetGrams: true,
-      },
-    });
-
-    if (batches.length !== batchIds.length) {
-      return NextResponse.json(
-        { error: "One or more selected batches were not found." },
-        { status: 404 },
-      );
+    if (action === 'PICKUP') {
+      const updated = await confirmShipmentPickup(shipmentId, actor, params.notes);
+      return NextResponse.json({ success: true, message: 'Pickup confirmed.', shipment: updated });
     }
 
-    const nonQcPassed = batches.find((b) => b.status !== "QC_PASSED");
-    if (nonQcPassed) {
-      return NextResponse.json(
-        {
-          error: `Batch ${nonQcPassed.batchCode} is ${nonQcPassed.status}; only QC_PASSED batches can be shipped.`,
-        },
-        { status: 409 },
-      );
+    if (action === 'DISPATCH') {
+      const updated = await confirmShipmentDispatch(shipmentId, actor, params.waybillNumber, params.notes);
+      return NextResponse.json({ success: true, message: 'Dispatch confirmed in transit.', shipment: updated });
     }
 
-    const totalNetGrams = batches.reduce(
-      (sum, b) => sum + Number(b.totalNetGrams),
-      0,
-    );
-    if (dispatchedGrossGrams < totalNetGrams) {
-      return NextResponse.json(
-        { error: "Dispatched gross weight cannot be less than total batch net weight." },
-        { status: 400 },
-      );
-    }
-
-    const shipmentCode = `SHP-${Date.now().toString(36).toUpperCase()}-${crypto.randomBytes(2).toString("hex").toUpperCase()}`;
-
-    const shipment = await db.$transaction(async (tx) => {
-      const claim = await tx.produceBatch.updateMany({
-        where: { id: { in: batchIds }, status: "QC_PASSED" },
-        data: { status: "IN_TRANSIT" },
-      });
-      if (claim.count !== batchIds.length) {
-        return "CONFLICT" as const;
+    if (action === 'DELIVERY') {
+      const { receivedQuantityKg, deliverySignedBy, podRef, damageKg, discrepancyReason, notes } = params;
+      if (receivedQuantityKg === undefined || !deliverySignedBy) {
+        return NextResponse.json(
+          { success: false, error: 'MISSING_DELIVERY_DATA', message: 'receivedQuantityKg and deliverySignedBy are required.' },
+          { status: 422 }
+        );
       }
 
-      const created = await tx.logisticsShipment.create({
-        data: {
-          shipmentCode,
-          operatorId,
-          vehicleId,
-          originCentreId: batches[0].centreId,
-          destinationWarehouseId: destinationWarehouseId ?? null,
-          destinationAddress: destinationAddress ?? null,
-          waybillNumber: waybillNumber ?? null,
-          sealTagRef,
-          dispatchedGrossGrams: BigInt(dispatchedGrossGrams),
-          dispatchedNetGrams: BigInt(totalNetGrams),
-          dispatchedByUserId: actor.iamUserId,
-          status: "CREATED",
-        },
-        select: {
-          id: true,
-          shipmentCode: true,
-          status: true,
-          dispatchedNetGrams: true,
-        },
+      const updated = await confirmShipmentDelivery(shipmentId, actor, {
+        receivedQuantityKg: Number(receivedQuantityKg),
+        deliverySignedBy,
+        podRef,
+        damageKg: damageKg ? Number(damageKg) : 0,
+        discrepancyReason,
+        notes,
       });
 
-      for (const b of batches) {
-        await tx.logisticsShipmentItem.create({
-          data: {
-            shipmentId: created.id,
-            batchId: b.id,
-            dispatchedGrams: b.totalNetGrams,
-          },
-        });
-      }
-
-      await recordAuditLog(
-        {
-          actorUserId: actor.iamUserId,
-          actorRoleCode: actor.roleCode ?? "LOGISTICS_OPERATOR",
-          portalCode: "OPERATIONS",
-          actionType: "LOGISTICS_SHIPMENT_CREATED",
-          entityType: "logistics_shipments",
-          entityId: created.id,
-          newState: {
-            shipmentCode: created.shipmentCode,
-            batchIds,
-            dispatchedNetGrams: totalNetGrams,
-          },
-        },
-        tx,
-      );
-
-      return created;
-    });
-
-    if (shipment === "CONFLICT") {
-      return NextResponse.json(
-        { error: "One or more batches were already assigned to another shipment." },
-        { status: 409 },
-      );
+      return NextResponse.json({ success: true, message: `Delivery recorded as ${updated.status}.`, shipment: updated });
     }
 
-    return NextResponse.json(
-      {
-        shipment: {
-          ...shipment,
-          dispatchedNetGrams: Number(shipment.dispatchedNetGrams),
-        },
-      },
-      { status: 201 },
-    );
-  } catch (error) {
-    return handleAuthError(error);
+    if (action === 'EXCEPTION') {
+      const { exceptionType, notes, delayHours, damageKg } = params;
+      if (!exceptionType || !notes) {
+        return NextResponse.json(
+          { success: false, error: 'MISSING_EXCEPTION_DATA', message: 'exceptionType and notes are required.' },
+          { status: 422 }
+        );
+      }
+
+      const updated = await reportShipmentException(shipmentId, actor, {
+        exceptionType,
+        notes,
+        delayHours: delayHours ? Number(delayHours) : 0,
+        damageKg: damageKg ? Number(damageKg) : 0,
+      });
+
+      return NextResponse.json({ success: true, message: 'Exception recorded.', shipment: updated });
+    }
+
+    if (action === 'CANCEL') {
+      const { reason = 'Cancelled by coordinator' } = params;
+      const updated = await cancelShipment(shipmentId, actor, reason);
+      return NextResponse.json({ success: true, message: 'Shipment cancelled.', shipment: updated });
+    }
+
+    return NextResponse.json({ success: false, error: `Unsupported action: ${action}` }, { status: 400 });
+  } catch (err: any) {
+    return NextResponse.json({ success: false, error: err.message }, { status: 500 });
   }
 }
+

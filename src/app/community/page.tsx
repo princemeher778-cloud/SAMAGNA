@@ -1,12 +1,12 @@
-import type { Metadata } from "next";
-import { CommunityDashboard } from "@/components/community/CommunityDashboard";
+import type { Metadata } from 'next';
+import { CommunityPortalView } from '@/components/community/CommunityPortalView';
 
 export const metadata: Metadata = {
-  title: "Community Portal Dashboard | SAMAGNA",
+  title: 'Community Portal | Samagna',
   description:
-    "SAMAGNA Community Portal dashboard for forest produce collectors and SHGs to view demo collection totals, batch tracking, market price references, collector cards, and produce analytics.",
+    'Community Portal for forest produce collectors and SHGs across Odisha to record harvests, check MSP rates, track batches, and view settlements.',
 };
 
-export default function CommunityPortalPage() {
-  return <CommunityDashboard />;
+export default function CommunityPage() {
+  return <CommunityPortalView />;
 }

@@ -1,110 +1,744 @@
-@import "tailwindcss";
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
 
 :root {
-  /* Core SAMAGNA Brand Palette */
-  --forest-primary: #102D20;
-  --canopy-secondary: #204B36;
-  --sage-supporting: #71947B;
-  --ivory-main: #F6F3EA;
-  --sand-secondary: #E7E0D2;
-  --earth-accent: #B57C4B;
+  /* ========================================================
+     SAMAGNA PREMIUM DESIGN SYSTEM TOKENS
+     ======================================================== */
+  
+  /* Foundation Canopy Tokens (Hero & Deep Dark Sections) */
+  --canopy-deepest: #0D170A;
+  --canopy-deep: #152410;
+  --canopy-light: #203A15;
+  --forest-primary: #2D4F1E;
+  --forest-hover: #203A15;
+  --forest-surface: #25351F;
 
-  /* Extended Accessible Neutrals & Surfaces */
-  --surface-white: #FFFFFF;
-  --surface-ivory: #F6F3EA;
-  --surface-sand: #E7E0D2;
-  --surface-sage-tint: #EDF2EE;
-  --surface-earth-tint: #F7EFE7;
+  /* Foundation Light Tokens (Parchment & Canvas) */
+  --canvas-warm: #FFFAF2;
+  --parchment: #F5E6CC;
+  --sand-sunken: #E9DDC9;
+  --border-soft: #D7D2C8;
+  --border-subtle: #E6E1D8;
 
-  --text-primary: #102D20;
-  --text-secondary: #32443A;
-  --text-muted: #53655A;
-  --border-subtle: #D8D0C0;
-  --border-strong: #B8AE9A;
-  --border-sage: #C4D4C8;
+  /* Accent Palette (Terracotta Earth) */
+  --terracotta-primary: #E27D60;
+  --terracotta-hover: #D66D50;
+  --terracotta-deep: #B84E34;     /* Guaranteed >4.5:1 WCAG AA contrast on white/parchment */
+  --terracotta-tint: #FCF1ED;
 
-  /* Status Tokens (Always paired with icon + text) */
-  --status-success-bg: #E6F1EA;
-  --status-success-text: #14432C;
-  --status-success-border: #A8CBB5;
+  /* Typography Ink Hierarchy */
+  --ink-primary: #1F1A14;          /* >14:1 contrast on white, >11:1 on parchment */
+  --ink-muted: #4A4A4A;            /* >6.2:1 contrast on white */
+  --ink-subtle: #6B655B;           /* >4.5:1 contrast on white (WCAG AA compliant) */
+  --ink-inverse: #FFFAF2;          /* Clean cream text on dark canopy */
+  --ink-inverse-muted: #D7D2C8;
 
-  --status-warning-bg: #FBF3E4;
-  --status-warning-text: #6E4716;
-  --status-warning-border: #E5C896;
+  /* RGB channel mirrors: let Tailwind apply /opacity modifiers to brand tokens */
+  --canopy-deepest-rgb: 13 23 10;
+  --canopy-deep-rgb: 21 36 16;
+  --canopy-light-rgb: 32 58 21;
+  --forest-primary-rgb: 45 79 30;
+  --forest-hover-rgb: 32 58 21;
+  --forest-surface-rgb: 37 53 31;
+  --canvas-warm-rgb: 255 250 242;
+  --parchment-rgb: 245 230 204;
+  --sand-sunken-rgb: 233 221 201;
+  --border-soft-rgb: 215 210 200;
+  --border-subtle-rgb: 230 225 216;
+  --terracotta-primary-rgb: 226 125 96;
+  --terracotta-hover-rgb: 214 109 80;
+  --terracotta-deep-rgb: 184 78 52;
+  --terracotta-tint-rgb: 252 241 237;
+  --ink-primary-rgb: 31 26 20;
+  --ink-muted-rgb: 74 74 74;
+  --ink-subtle-rgb: 107 101 91;
+  --success-rgb: 46 92 45;
+  --warning-rgb: 133 76 14;
+  --danger-rgb: 142 47 38;
+  --info-rgb: 35 66 82;
+  --surface-rgb: 255 255 255;
+  --accent-tint-rgb: 244 248 240;
+  --accent-ink-rgb: 255 255 255;
 
-  --status-danger-bg: #FCECEB;
-  --status-danger-text: #7F231E;
-  --status-danger-border: #E5B4B0;
+  --bg-rgb: var(--canvas-warm-rgb);
+  --bg-cream-rgb: var(--parchment-rgb);
+  --bg-sunken-rgb: var(--sand-sunken-rgb);
+  --ink-rgb: var(--ink-primary-rgb);
+  --rule-rgb: var(--border-soft-rgb);
+  --accent-rgb: var(--forest-primary-rgb);
+  --accent-hover-rgb: var(--forest-hover-rgb);
+  --sidebar-bg-rgb: var(--forest-surface-rgb);
+  --sidebar-ink-rgb: var(--parchment-rgb);
+  --leaf-rgb: var(--forest-primary-rgb);
+  --leaf-hover-rgb: var(--forest-hover-rgb);
+  --leaf-ink-rgb: var(--forest-primary-rgb);
 
-  --status-info-bg: #EAF1F4;
-  --status-info-text: #1B4659;
-  --status-info-border: #B5CED9;
+  /* Backward Compatibility Aliases */
+  --color-forest: var(--forest-primary);
+  --color-deep-forest: var(--canopy-deep);
+  --color-cream: var(--parchment);
+  --color-terracotta: var(--terracotta-primary);
+  --color-terracotta-deep: var(--terracotta-deep);
+  --color-charcoal: var(--ink-muted);
+  --color-charcoal-deep: var(--ink-primary);
+  --color-warm-white: var(--canvas-warm);
+  --color-sand: var(--sand-sunken);
+  --color-soft-border: var(--border-soft);
+
+  --color-primary: var(--forest-primary);
+  --color-primary-hover: var(--forest-hover);
+  --color-primary-foreground: #FFFFFF;
+  --color-background: var(--canvas-warm);
+  --color-surface: #FFFFFF;
+  --color-surface-muted: var(--sand-sunken);
+  --color-text: var(--ink-primary);
+  --color-text-muted: var(--ink-muted);
+  --color-border: var(--border-soft);
+  --color-accent: var(--terracotta-primary);
+  --color-accent-foreground: #FFFFFF;
+  --color-focus: var(--terracotta-primary);
+
+  --bg: var(--canvas-warm);
+  --bg-cream: var(--parchment);
+  --bg-sunken: var(--sand-sunken);
+  --surface: #FFFFFF;
+  --ink: var(--ink-primary);
+  --ink-muted: var(--ink-muted);
+  --ink-subtle: var(--ink-subtle);
+  --rule: var(--border-soft);
+
+  --forest: var(--forest-primary);
+  --forest-hover: var(--forest-hover);
+  --forest-ink: #FFFFFF;
+
+  --leaf: var(--forest-primary);
+  --leaf-hover: var(--forest-hover);
+  --leaf-tint: #F4F8F0;
+  --leaf-ink: var(--forest-primary);
+
+  --accent: var(--forest-primary);
+  --accent-hover: var(--forest-hover);
+  --accent-tint: #F4F8F0;
+  --accent-ink: #FFFFFF;
+
+  /* Statutory Status Tokens */
+  --status-success: #2E5C2D;
+  --status-success-bg: #EDF5EC;
+  --status-warning: #854C0E;
+  --status-warning-bg: #FEF9C3;
+  --status-danger: #8E2F26;
+  --status-danger-bg: #FEE2E2;
+  --status-info: #234252;
+  --status-info-bg: #E0F2FE;
+
+  --success: #2E5C2D;
+  --warning: #854C0E;
+  --danger: #8E2F26;
+  --info: #234252;
+
+  /* Sidebar Tokens */
+  --sidebar-bg: var(--forest-surface);
+  --sidebar-ink: var(--parchment);
+  --sidebar-rule: rgba(245, 230, 204, 0.16);
+
+  /* Radii Scale */
+  --radius-xs: 2px;
+  --radius-sm: 4px;
+  --radius-md: 6px;
+  --radius-lg: 8px;
+  --radius-xl: 12px;
+  --radius-2xl: 16px;
+  --radius-pill: 9999px;
+
+  /* Elevation & Shadows (Organic Forest Tints) */
+  --shadow-2xs: 0 1px 2px 0 rgba(21, 36, 16, 0.04);
+  --shadow-xs: 0 1px 3px 0 rgba(21, 36, 16, 0.06), 0 1px 2px -1px rgba(21, 36, 16, 0.04);
+  --shadow-card: 0 2px 6px -1px rgba(21, 36, 16, 0.08), 0 1px 4px -1px rgba(21, 36, 16, 0.04);
+  --shadow-soft: 0 1px 2px 0 rgba(21, 36, 16, 0.04), 0 10px 28px -18px rgba(21, 36, 16, 0.28);
+  --shadow-lift: 0 2px 4px -2px rgba(21, 36, 16, 0.08), 0 18px 40px -22px rgba(21, 36, 16, 0.34);
+  --shadow-elevated: 0 8px 24px -4px rgba(21, 36, 16, 0.12), 0 4px 8px -2px rgba(21, 36, 16, 0.06);
+  --shadow-modal: 0 20px 48px -12px rgba(13, 23, 10, 0.35);
+
+  /* Signature Gradients */
+  --gradient-forest: linear-gradient(135deg, #355c24 0%, #152410 100%);
+  --gradient-terracotta: linear-gradient(135deg, #ea8b70 0%, #b84e34 100%);
+  --gradient-warm: linear-gradient(180deg, #fffdf9 0%, #fff8ec 100%);
+
+  /* Z-Index Layer Hierarchy */
+  --z-base: 0;
+  --z-dropdown: 10;
+  --z-sticky: 40;
+  --z-drawer-backdrop: 50;
+  --z-drawer: 60;
+  --z-modal-backdrop: 70;
+  --z-assistant: 75;
+  --z-modal: 80;
+  --z-toast: 90;
+  --z-tooltip: 100;
 }
 
-@theme inline {
-  /* Brand Tokens */
-  --color-forest-950: var(--forest-primary);
-  --color-forest-900: var(--forest-primary);
-  --color-forest-800: var(--canopy-secondary);
-  --color-canopy-800: var(--canopy-secondary);
-  --color-sage-500: var(--sage-supporting);
-  --color-sage-200: #D5E2D8;
-  --color-sage-100: var(--surface-sage-tint);
-  --color-ivory-50: var(--ivory-main);
-  --color-sand-100: var(--sand-secondary);
-  --color-earth-accent: var(--earth-accent);
-  --color-earth-tint: var(--surface-earth-tint);
-
-  /* Compatibility aliases for existing utility classes */
-  --color-cream-50: var(--ivory-main);
-  --color-cream-100: var(--sand-secondary);
-  --color-leaf-700: var(--canopy-secondary);
-  --color-leaf-600: var(--canopy-secondary);
-  --color-leaf-500: var(--sage-supporting);
-  --color-leaf-200: #D5E2D8;
-  --color-leaf-100: var(--surface-sage-tint);
-  --color-earth-900: var(--text-primary);
-  --color-earth-700: var(--text-secondary);
-  --color-earth-600: var(--text-muted);
-  --color-warm-border: var(--border-subtle);
-  --color-sage-border: var(--border-sage);
-
-  /* Typography */
-  --font-serif: var(--font-serif);
-  --font-display: var(--font-serif);
-  --font-heading: var(--font-heading);
-  --font-sans: var(--font-sans-body);
-  --font-mono: var(--font-geist-mono);
+/* Global resets for ledger aesthetic */
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
 }
 
 html {
   scroll-behavior: smooth;
 }
 
+html,
 body {
-  background-color: var(--ivory-main);
-  color: var(--text-primary);
-  font-family: var(--font-sans-body), var(--font-odia), var(--font-devanagari), ui-sans-serif, system-ui, sans-serif;
-  line-height: 1.55;
-  overflow-x: hidden;
+  margin: 0;
+  padding: 0;
+  background-color: var(--bg);
+  background-image:
+    radial-gradient(1100px 560px at 6% -12%, rgba(255, 247, 234, 0.95) 0%, rgba(255, 247, 234, 0) 62%),
+    radial-gradient(900px 480px at 100% 0%, rgba(226, 125, 96, 0.06) 0%, rgba(226, 125, 96, 0) 60%);
+  background-attachment: fixed;
+  color: var(--ink);
+  font-family: var(--font-sans);
+  line-height: 1.5;
+  font-size: 14px;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+  text-rendering: optimizeLegibility;
 }
 
-.font-display,
-.font-editorial {
-  font-family: var(--font-serif), ui-serif, Georgia, serif;
+/* Tabular numerals globally for weights, prices, dates, codes */
+.tabular-nums,
+table,
+input[type="number"],
+.num,
+.tabular-figure {
+  font-variant-numeric: tabular-nums;
+  font-feature-settings: 'tnum' 1;
+}
+
+/* Odia typography safeguards: prevent clipping, overcrowding, or broken diacritics */
+.lang-odia,
+[lang="or"],
+:lang(or),
+.font-odia {
+  font-family: var(--font-odia) !important;
+  letter-spacing: normal !important;
+  text-transform: none !important;
+  line-height: 1.55 !important;
+}
+
+/* Headings: Fraunces display typography for editorial warmth */
+h1, h2, h3, h4, h5, h6, .font-heading {
+  font-family: var(--font-heading);
+  font-weight: 600;
+  line-height: 1.25;
+  color: var(--ink);
+  letter-spacing: -0.015em;
+}
+
+/* Sticky header anchor offset */
+.scroll-mt-header {
+  scroll-margin-top: 5rem;
+}
+@media (min-width: 640px) {
+  .scroll-mt-header {
+    scroll-margin-top: 6rem;
+  }
+}
+
+/* Accessible minimum touch target (44x44px) */
+.touch-target {
+  min-height: 44px;
+  min-width: 44px;
+}
+
+/* Fluid typography clamp utility classes */
+.type-display-hero {
+  font-size: clamp(1.875rem, 1.25rem + 3.125vw, 4.25rem);
+  line-height: 1.08;
+  letter-spacing: -0.02em;
+}
+.type-h1 {
+  font-size: clamp(1.5rem, 1.2rem + 1.5vw, 2.75rem);
+  line-height: 1.15;
+  letter-spacing: -0.02em;
+}
+.type-h2 {
+  font-size: clamp(1.25rem, 1.05rem + 1.0vw, 2.0rem);
+  line-height: 1.25;
   letter-spacing: -0.01em;
 }
-
-.font-ui-heading {
-  font-family: var(--font-heading), var(--font-sans-body), ui-sans-serif, sans-serif;
+.type-h3 {
+  font-size: clamp(1.1rem, 1.0rem + 0.5vw, 1.375rem);
+  line-height: 1.35;
+}
+.type-body-lead {
+  font-size: clamp(0.95rem, 0.9rem + 0.25vw, 1.1875rem);
+  line-height: 1.6;
+}
+.type-body {
+  font-size: clamp(0.85rem, 0.825rem + 0.125vw, 1.0rem);
+  line-height: 1.6;
+}
+.type-label {
+  font-size: 12px;
+  line-height: 1.4;
+  letter-spacing: 0.04em;
 }
 
-.tabular-nums {
-  font-variant-numeric: tabular-nums;
-}
-
-/* Clear accessible keyboard focus */
+/* Focus styles: Terracotta ring 2px, 2px offset, never suppressed */
 :focus-visible {
-  outline: 2px solid var(--canopy-secondary);
-  outline-offset: 2px;
+  outline: 2px solid var(--color-focus) !important;
+  outline-offset: 2px !important;
 }
+
+/* Sidebar focus visibility: high contrast warm cream on deep forest background */
+aside :focus-visible,
+.sidebar :focus-visible,
+[data-sidebar] :focus-visible {
+  outline: 2px solid #F5E6CC !important;
+  outline-offset: 2px !important;
+}
+
+/* ========================================================
+   SUBTLE MICRO-INTERACTIONS (CSS TRANSITIONS ONLY)
+   ======================================================== */
+
+/* Drawer Slide-In & Out */
+.motion-drawer-slide {
+  transform: translateX(100%);
+  transition: transform 140ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+.motion-drawer-slide[data-state='open'],
+[data-state='open'] > .motion-drawer-slide,
+.motion-drawer-open {
+  transform: translateX(0);
+  transition: transform 180ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+.motion-drawer-slide[data-state='closed'],
+[data-state='closed'] > .motion-drawer-slide {
+  transform: translateX(100%);
+  transition: transform 140ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+/* Sheet Slide-In & Out */
+.motion-sheet-slide {
+  transform: translateY(100%);
+  transition: transform 140ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+.motion-sheet-slide[data-state='open'],
+[data-state='open'] > .motion-sheet-slide,
+.motion-sheet-open {
+  transform: translateY(0);
+  transition: transform 180ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+.motion-sheet-slide[data-state='closed'],
+[data-state='closed'] > .motion-sheet-slide {
+  transform: translateY(100%);
+  transition: transform 140ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+/* Status Badge Crossfade */
+.motion-badge-crossfade {
+  transition: background-color 120ms linear, color 120ms linear, border-color 120ms linear;
+}
+
+/* Toast Enter / Exit */
+.motion-toast-slide {
+  transform: translateY(100%);
+  opacity: 0;
+  transition: transform 150ms ease-out, opacity 150ms ease-out;
+}
+.motion-toast-slide.motion-toast-visible,
+.motion-toast-enter {
+  transform: translateY(0);
+  opacity: 1;
+  transition: transform 150ms ease-out, opacity 150ms ease-out;
+}
+.motion-toast-exit {
+  transform: translateY(100%);
+  opacity: 0;
+  transition: transform 120ms ease-in, opacity 120ms ease-in;
+}
+
+/* Audit Timeline Live Event */
+.motion-audit-live {
+  opacity: 1;
+  transition: opacity 100ms linear;
+}
+
+/* Disallowed hover animations: color transitions max 80ms; no scale, no lift, no shadow */
+.transition-colors {
+  transition-duration: 80ms !important;
+}
+
+/* Reduced motion preference: disable all transitions and animations instantly */
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation: none !important;
+    animation-duration: 0.001ms !important;
+    animation-iteration-count: 1 !important;
+    transition: none !important;
+    transition-duration: 0.001ms !important;
+    scroll-behavior: auto !important;
+  }
+
+  .motion-drawer-slide,
+  .motion-sheet-slide {
+    transform: none !important;
+    transition: none !important;
+  }
+  .motion-badge-crossfade {
+    transition: none !important;
+  }
+  .motion-toast-slide {
+    transform: none !important;
+    opacity: 1 !important;
+    transition: none !important;
+  }
+  .motion-audit-live {
+    opacity: 1 !important;
+    transition: none !important;
+  }
+}
+
+/* Native controls stay flat; intentional elevation is applied by utilities/components */
+button,
+input,
+select,
+textarea {
+  box-shadow: none;
+}
+.card-border,
+.no-shadow {
+  box-shadow: none !important;
+}
+
+/* ========================================================
+   PREMIUM SURFACES & ELEVATION UTILITIES
+   ======================================================== */
+
+.app-canvas {
+  background-image:
+    radial-gradient(900px 420px at 100% -80px, rgba(226, 125, 96, 0.07) 0%, transparent 62%),
+    radial-gradient(760px 380px at -10% 10%, rgba(45, 79, 30, 0.05) 0%, transparent 58%);
+  background-repeat: no-repeat;
+}
+
+.surface-card {
+  border: 1px solid color-mix(in srgb, var(--border-soft) 82%, transparent);
+  border-radius: var(--radius-xl);
+  background-image: var(--gradient-warm);
+  box-shadow: var(--shadow-soft);
+}
+
+.surface-card-interactive {
+  transition:
+    transform 220ms cubic-bezier(0.16, 1, 0.3, 1),
+    box-shadow 220ms cubic-bezier(0.16, 1, 0.3, 1),
+    border-color 220ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.surface-card-interactive:hover {
+  transform: translateY(-2px);
+  border-color: color-mix(in srgb, var(--forest-primary) 22%, var(--border-soft));
+  box-shadow: var(--shadow-lift);
+}
+
+.hairline {
+  border-color: color-mix(in srgb, var(--border-soft) 70%, transparent);
+}
+
+.accent-bar {
+  position: relative;
+  overflow: hidden;
+}
+
+.accent-bar::before {
+  content: '';
+  position: absolute;
+  inset: 0 auto 0 0;
+  width: 3px;
+  background-image: var(--gradient-terracotta);
+}
+
+.text-gradient-forest {
+  background-image: linear-gradient(120deg, var(--forest-primary) 0%, var(--canopy-deep) 70%);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+}
+
+.ring-soft {
+  box-shadow: 0 0 0 1px rgba(45, 79, 30, 0.08), 0 0 0 4px rgba(226, 125, 96, 0.1);
+}
+
+/* Custom range/scrollbar polish */
+* {
+  scrollbar-color: color-mix(in srgb, var(--rule) 70%, var(--ink-subtle)) transparent;
+}
+
+/* Scrollbar styling for field ledger aesthetic */
+::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+::-webkit-scrollbar-track {
+  background: var(--bg-sunken);
+}
+::-webkit-scrollbar-thumb {
+  background: var(--rule);
+  border-radius: 2px;
+}
+::-webkit-scrollbar-thumb:hover {
+  background: var(--ink-subtle);
+}
+
+/* ========================================================
+   COMPREHENSIVE PRINT & PDF EXPORT STYLESHEET
+   Supports:
+   - Official A5 Collector Receipts & Sack Tags (/collection/receipt & /collection/tag)
+   - Landing page & documentation export to PDF (Ctrl+P / Save as PDF)
+   - Institutional audit dossiers and reports
+   Fixes:
+   - Chromium Blink paged media bug where absolute-positioned Next.js fill images
+     escape the container and cover Page 1.
+   - Preserves high-contrast brand colors, borders, and card backgrounds.
+   - Hides floating chatbots, voice buttons, and sticky navigation chrome.
+   - Prevents awkward page breaks through cards and diagrams.
+   ======================================================== */
+@media print {
+  @page {
+    margin: 12mm 15mm 15mm 15mm;
+    size: auto;
+  }
+
+  /* Force browsers (Chrome/Blink/WebKit/Firefox) to retain exact background colors and borders */
+  *,
+  *::before,
+  *::after {
+    -webkit-print-color-adjust: exact !important;
+    print-color-adjust: exact !important;
+    color-adjust: exact !important;
+    box-shadow: none !important;
+    text-shadow: none !important;
+  }
+
+  html,
+  body {
+    background: #FAF8F5 !important;
+    color: #1F1A14 !important;
+    margin: 0 !important;
+    padding: 0 !important;
+    font-size: 11pt !important;
+    line-height: 1.4 !important;
+    width: 100% !important;
+  }
+
+  /* Completely suppress floating interactive widgets, modals, sticky bars, chatbot */
+  [class*="print:hidden"],
+  .print\:hidden,
+  .no-print,
+  #maitriyam-launcher,
+  [data-maitriyam-root],
+  [data-maitriyam-modal],
+  div[class*="fixed bottom-"],
+  button[aria-label*="Maitriyam"],
+  button[aria-label*="Assistant"] {
+    display: none !important;
+    visibility: hidden !important;
+    opacity: 0 !important;
+    height: 0 !important;
+    width: 0 !important;
+    overflow: hidden !important;
+    pointer-events: none !important;
+  }
+
+  /* Strip sidebars, interactive navigation bars, drawer menus */
+  aside,
+  nav,
+  .mobile-nav-panel,
+  button[aria-label="Toggle navigation menu"] {
+    display: none !important;
+  }
+
+  /* Clean header presentation in print: keep branding, hide interactive controls */
+  header {
+    position: static !important;
+    box-shadow: none !important;
+    background: #FFFAF2 !important;
+    border-bottom: 2px solid #25351F !important;
+    padding: 10px 0 !important;
+  }
+
+  header nav,
+  header button,
+  header a[href*="login"],
+  header a[href*="verify"],
+  header .hidden.md\:flex {
+    display: none !important;
+  }
+
+  /* Strip marketing footer links when printing document */
+  footer {
+    position: static !important;
+    background: #25351F !important;
+    color: #FFFAF2 !important;
+    border-top: 1px solid #D7D2C8 !important;
+    break-inside: avoid !important;
+  }
+
+  footer a[href^="http"],
+  footer form {
+    display: none !important;
+  }
+
+  main {
+    max-width: 100% !important;
+    margin: 0 !important;
+    padding: 0 !important;
+    border: none !important;
+  }
+
+  /* --------------------------------------------------------
+     CRITICAL FIX: Next.js <Image fill> paged media breakout.
+     In Chrome, Next.js inline absolute styling breaks out of
+     relative flex/grid containers across page boundaries,
+     attaching to the initial page box and blowing up over Page 1.
+     We force them static and bounded within their card container.
+     -------------------------------------------------------- */
+  img[data-nimg="fill"],
+  [data-nimg="fill"],
+  img[style*="position: absolute"],
+  img[style*="position:absolute"] {
+    position: static !important;
+    inset: auto !important;
+    width: 100% !important;
+    height: 170px !important;
+    max-height: 170px !important;
+    object-fit: cover !important;
+    display: block !important;
+  }
+
+  div:has(> img[data-nimg="fill"]),
+  .relative:has(img),
+  [class*="relative"]:has(img) {
+    position: relative !important;
+    height: 170px !important;
+    max-height: 170px !important;
+    min-height: 140px !important;
+    overflow: hidden !important;
+    display: block !important;
+  }
+
+  /* Prevent page-break splits through cards, tables, diagrams, and hero plate */
+  article,
+  figure,
+  section,
+  tr,
+  .rounded-\[8px\],
+  .rounded-\[6px\],
+  .rounded-lg,
+  .border,
+  [class*="shadow-card"],
+  .grid > div {
+    break-inside: avoid !important;
+    page-break-inside: avoid !important;
+  }
+
+  /* Constrain SVGs from stretching across entire pages */
+  svg {
+    max-height: 180px !important;
+    break-inside: avoid !important;
+  }
+
+  /* Preserve multi-column grids in print */
+  .grid {
+    display: grid !important;
+  }
+
+  .grid-cols-1.md\:grid-cols-2,
+  .grid-cols-1.sm\:grid-cols-2,
+  .grid-cols-1.lg\:grid-cols-3,
+  .grid-cols-2 {
+    grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+    gap: 16px !important;
+  }
+
+  /* Hero interface preview card columns */
+  .md\:grid-cols-12 {
+    display: flex !important;
+    flex-direction: row !important;
+  }
+
+  .md\:col-span-5 {
+    width: 45% !important;
+    flex-shrink: 0 !important;
+  }
+
+  .md\:col-span-7 {
+    width: 55% !important;
+    flex-shrink: 0 !important;
+  }
+
+  /* Unlink interactive href URL decorations that print clutter */
+  a[href]:after {
+    content: none !important;
+  }
+}
+
+/* ========================================================
+   RESPONSIVE TYPOGRAPHY & FLUID UTILITIES (PHASE 1 & 2)
+   ======================================================== */
+.text-balance {
+  text-wrap: balance;
+}
+.text-pretty {
+  text-wrap: pretty;
+}
+
+.heading-hero {
+  font-family: var(--font-heading);
+  font-size: clamp(2.25rem, 5vw + 0.5rem, 4.25rem);
+  line-height: 1.08;
+  letter-spacing: -0.025em;
+  text-wrap: balance;
+}
+
+.heading-section {
+  font-family: var(--font-heading);
+  font-size: clamp(1.75rem, 3.5vw, 2.5rem);
+  line-height: 1.18;
+  letter-spacing: -0.02em;
+  text-wrap: balance;
+}
+
+.heading-card {
+  font-family: var(--font-heading);
+  font-size: clamp(1.2rem, 2vw, 1.5rem);
+  line-height: 1.25;
+  letter-spacing: -0.015em;
+  text-wrap: balance;
+}
+
+/* Touch targets: Ensure mobile interactive elements have min 44px hit area */
+@media (max-width: 640px) {
+  .touch-target {
+    min-height: 44px;
+    min-width: 44px;
+  }
+}
+
+/* Responsive Table Container with visual scroll cue */
+.responsive-table-container {
+  width: 100%;
+  overflow-x: auto;
+  -webkit-overflow-scrolling: touch;
+  scrollbar-width: thin;
+  scrollbar-color: var(--rule) transparent;
+}
+

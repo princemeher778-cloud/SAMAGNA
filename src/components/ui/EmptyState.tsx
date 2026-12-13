@@ -1,30 +1,46 @@
-import type { ReactNode } from "react";
-import {
-  SamagnaIllustration,
-  type SamagnaIllustrationName,
-} from "@/components/illustrations/SamagnaIllustrations";
+import * as React from 'react';
+import { cn } from '../../lib/utils';
+import { Button } from './Button';
 
-interface EmptyStateProps {
-  illustration?: SamagnaIllustrationName;
+export interface EmptyStateProps extends React.HTMLAttributes<HTMLDivElement> {
   title: string;
   description: string;
-  action?: ReactNode;
+  actionLabel?: string;
+  onAction?: () => void;
 }
 
-export function EmptyState({
-  illustration = "empty",
+export const EmptyState: React.FC<EmptyStateProps> = ({
   title,
   description,
-  action,
-}: EmptyStateProps) {
+  actionLabel,
+  onAction,
+  className,
+  ...props
+}) => {
   return (
-    <div className="flex flex-col items-center justify-center rounded-lg border border-warm-border bg-white px-6 py-10 text-center">
-      <SamagnaIllustration name={illustration} className="h-16 w-16" />
-      <h3 className="mt-4 font-ui-heading text-base font-bold text-forest-950">
+    <div
+      className={cn(
+        'flex flex-col items-center justify-center rounded-xl border border-dashed border-rule bg-gradient-to-b from-white to-cream/25 p-10 text-center shadow-none select-none',
+        className
+      )}
+      {...props}
+    >
+      <span className="mb-3 inline-flex h-11 w-11 items-center justify-center rounded-2xl border border-forest/15 bg-forest/5 text-forest" aria-hidden="true">
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round">
+          <path d="M3 7h18M5 7l1.5 12h11L19 7M9 7V5h6v2" />
+        </svg>
+      </span>
+      <span className="font-sans text-[11px] font-semibold uppercase tracking-[0.09em] text-ink-muted mb-1.5 block">
         {title}
-      </h3>
-      <p className="mt-1.5 max-w-md text-sm text-earth-600">{description}</p>
-      {action && <div className="mt-5">{action}</div>}
+      </span>
+      <p className="text-[14px] text-ink max-w-md mb-5 leading-relaxed">
+        {description}
+      </p>
+      {actionLabel && (
+        <Button variant="secondary" size="sm" onClick={onAction}>
+          {actionLabel}
+        </Button>
+      )}
     </div>
   );
-}
+};

@@ -1,2045 +1,1693 @@
-// ==============================================================================
-// SAMAGNA — Normalized Supabase Cloud PostgreSQL Prisma Schema
-// Note: Connection URLs (DATABASE_URL pooled, DIRECT_URL direct) are configured
-// in prisma.config.ts (Prisma 7) or datasource db depending on installed CLI.
-// All monetary values are BigInt (integer paise); weights are BigInt (grams).
-// ==============================================================================
+// Prisma schema for BanaSetu Minor Forest Produce (MFP) Traceability Ledger
+// Configured for PostgreSQL in production with support for offline Dexie sync idempotency.
 
 datasource db {
   provider = "postgresql"
+  url      = env("DATABASE_URL")
 }
 
 generator client {
   provider = "prisma-client-js"
 }
 
-// ==============================================================================
-// 1. IAM — Identity & Access Management (iam_)
-// ==============================================================================
-
-model IamUser {
-  id                  String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
-  userCode            String   @unique @map("user_code") @db.VarChar(32)
-  identityType        String   @map("identity_type") @db.VarChar(16)
-  username            String   @unique @db.VarChar(100)
-  email               String?  @unique @db.VarChar(255)
-  emailVerified       DateTime? @map("email_verified") @db.Timestamptz(6)
-  phoneE164           String?  @map("phone_e164") @db.VarChar(20)
-  passwordHash        String?  @map("password_hash")
-  fullName            String   @map("full_name") @db.VarChar(200)
-  fullNameLocal       String?  @map("full_name_local") @db.VarChar(200)
-  preferredLocale     String   @default("en") @map("preferred_locale") @db.VarChar(8)
-  accountStatus       String   @default("ACTIVE") @map("account_status") @db.VarChar(20)
-  canInteractiveLogin Boolean  @default(true) @map("can_interactive_login")
-  lastLoginAt         DateTime? @map("last_login_at") @db.Timestamptz(6)
-  createdByUserId     String?  @map("created_by_user_id") @db.Uuid
-  createdAt           DateTime @default(dbgenerated("timezone('UTC', now())")) @map("created_at") @db.Timestamptz(6)
-  updatedAt           DateTime @default(dbgenerated("timezone('UTC', now())")) @updatedAt @map("updated_at") @db.Timestamptz(6)
-
-  roleAssignments      IamUserRoleAssignment[] @relation("UserAssignments")
-  authAccounts         IamAuthAccount[]
-  authSessions         IamAuthSession[]
-  notifications        IamUserNotification[]
-  loginAuditEvents     IamLoginAuditEvent[]
-  collectorRecord      CommunityCollector?
-  representativeRecord CommunityRepresentative?
-  buyerProfile         MarketplaceBuyer?
-  dashboardPreference  DashboardUserPreference?
-  filterPresets        DashboardFilterPreset[]
-  roleRequests         IamRoleRequest[]        @relation("RoleRequestApplicant")
-  reviewedRoleRequests IamRoleRequest[]        @relation("RoleRequestReviewer")
-  submittedPickups     ProducePickupRequest[]  @relation("PickupSubmittedBy")
-  assignedPickups      ProducePickupRequest[]  @relation("PickupAssignedStaff")
-  cancelledPickups     ProducePickupRequest[]  @relation("PickupCancelledBy")
-
-  @@map("iam_users")
-}
-
-model IamRole {
-  id                  String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
-  roleCode            String   @unique @map("role_code") @db.VarChar(64)
-  displayName         String   @map("display_name") @db.VarChar(150)
-  description         String?
-  identityKind        String   @map("identity_kind") @db.VarChar(16)
-  portalAccessJson    Json     @default("[]") @map("portal_access_json")
-  isTechAdminOnly     Boolean  @default(false) @map("is_tech_admin_only")
-  canApproveFinance   Boolean  @default(false) @map("can_approve_finance")
-  canResolveGrievance Boolean  @default(false) @map("can_resolve_grievance")
-  registrationMode    String   @default("ADMIN_PROVISIONED_ONLY") @map("registration_mode") @db.VarChar(32)
-  isActive            Boolean  @default(true) @map("is_active")
-  createdAt           DateTime @default(dbgenerated("timezone('UTC', now())")) @map("created_at") @db.Timestamptz(6)
-  updatedAt           DateTime @default(dbgenerated("timezone('UTC', now())")) @updatedAt @map("updated_at") @db.Timestamptz(6)
-
-  permissions     IamRolePermission[]
-  userAssignments IamUserRoleAssignment[]
-  roleRequests    IamRoleRequest[]
-
-  @@map("iam_roles")
-}
-
-model IamPermission {
-  id                     String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
-  permissionCode         String   @unique @map("permission_code") @db.VarChar(100)
-  module                 String   @db.VarChar(48)
-  description            String
-  isSensitiveDualControl Boolean  @default(false) @map("is_sensitive_dual_control")
-  createdAt              DateTime @default(dbgenerated("timezone('UTC', now())")) @map("created_at") @db.Timestamptz(6)
-
-  roles IamRolePermission[]
-
-  @@map("iam_permissions")
-}
-
-model IamRolePermission {
-  id           String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
-  roleId       String   @map("role_id") @db.Uuid
-  permissionId String   @map("permission_id") @db.Uuid
-  createdAt    DateTime @default(dbgenerated("timezone('UTC', now())")) @map("created_at") @db.Timestamptz(6)
-
-  role       IamRole       @relation(fields: [roleId], references: [id], onDelete: Cascade)
-  permission IamPermission @relation(fields: [permissionId], references: [id], onDelete: Cascade)
-
-  @@unique([roleId, permissionId], map: "uq_iam_role_permission")
-  @@map("iam_role_permissions")
-}
-
-model IamUserRoleAssignment {
-  id                   String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
-  userId               String    @map("user_id") @db.Uuid
-  roleId               String    @map("role_id") @db.Uuid
-  isActive             Boolean   @default(true) @map("is_active")
-  validFrom            DateTime  @default(dbgenerated("timezone('UTC', now())")) @map("valid_from") @db.Timestamptz(6)
-  validTo              DateTime? @map("valid_to") @db.Timestamptz(6)
-  assignmentReason     String    @map("assignment_reason")
-  assignedByUserId     String?   @map("assigned_by_user_id") @db.Uuid
-  previousAssignmentId String?   @map("previous_assignment_id") @db.Uuid
-  revokedAt            DateTime? @map("revoked_at") @db.Timestamptz(6)
-  revokedByUserId      String?   @map("revoked_by_user_id") @db.Uuid
-  revocationReason     String?   @map("revocation_reason")
-  createdAt            DateTime  @default(dbgenerated("timezone('UTC', now())")) @map("created_at") @db.Timestamptz(6)
-  updatedAt            DateTime  @default(dbgenerated("timezone('UTC', now())")) @updatedAt @map("updated_at") @db.Timestamptz(6)
-
-  user   IamUser                  @relation("UserAssignments", fields: [userId], references: [id], onDelete: Cascade)
-  role   IamRole                  @relation(fields: [roleId], references: [id], onDelete: Restrict)
-  scopes IamUserAssignmentScope[]
-
-  @@index([roleId, isActive], map: "idx_iam_role_assignments_role")
-  @@map("iam_user_role_assignments")
-}
-
-model IamUserAssignmentScope {
-  id              String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
-  assignmentId    String    @map("assignment_id") @db.Uuid
-  scopeType       String    @map("scope_type") @db.VarChar(32)
-  scopeEntityId   String    @map("scope_entity_id") @db.Uuid
-  isActive        Boolean   @default(true) @map("is_active")
-  validFrom       DateTime  @default(dbgenerated("timezone('UTC', now())")) @map("valid_from") @db.Timestamptz(6)
-  validTo         DateTime? @map("valid_to") @db.Timestamptz(6)
-  createdByUserId String?   @map("created_by_user_id") @db.Uuid
-  createdAt       DateTime  @default(dbgenerated("timezone('UTC', now())")) @map("created_at") @db.Timestamptz(6)
-
-  assignment IamUserRoleAssignment @relation(fields: [assignmentId], references: [id], onDelete: Cascade)
-
-  @@unique([assignmentId, scopeType, scopeEntityId], map: "uq_iam_assignment_scope")
-  @@map("iam_user_assignment_scopes")
-}
-
-model IamAuthAccount {
-  id                String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
-  userId            String   @map("user_id") @db.Uuid
-  type              String   @db.VarChar(64)
-  provider          String   @db.VarChar(64)
-  providerAccountId String   @map("provider_account_id") @db.VarChar(255)
-  refreshToken      String?  @map("refresh_token")
-  accessToken       String?  @map("access_token")
-  expiresAt         BigInt?  @map("expires_at")
-  tokenType         String?  @map("token_type") @db.VarChar(64)
-  scope             String?
-  idToken           String?  @map("id_token")
-  sessionState      String?  @map("session_state")
-  createdAt         DateTime @default(dbgenerated("timezone('UTC', now())")) @map("created_at") @db.Timestamptz(6)
-  updatedAt         DateTime @default(dbgenerated("timezone('UTC', now())")) @updatedAt @map("updated_at") @db.Timestamptz(6)
-
-  user IamUser @relation(fields: [userId], references: [id], onDelete: Cascade)
-
-  @@unique([provider, providerAccountId], map: "uq_iam_auth_provider_account")
-  @@map("iam_auth_accounts")
-}
-
-model IamAuthSession {
-  id           String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
-  sessionToken String    @unique @map("session_token") @db.VarChar(255)
-  userId       String    @map("user_id") @db.Uuid
-  expiresAt    DateTime  @map("expires_at") @db.Timestamptz(6)
-  revokedAt    DateTime? @map("revoked_at") @db.Timestamptz(6)
-  ipHash       String?   @map("ip_hash") @db.VarChar(128)
-  userAgent    String?   @map("user_agent")
-  createdAt    DateTime  @default(dbgenerated("timezone('UTC', now())")) @map("created_at") @db.Timestamptz(6)
-  updatedAt    DateTime  @default(dbgenerated("timezone('UTC', now())")) @updatedAt @map("updated_at") @db.Timestamptz(6)
-
-  user IamUser @relation(fields: [userId], references: [id], onDelete: Cascade)
-
-  @@index([userId], map: "idx_iam_auth_sessions_user")
-  @@map("iam_auth_sessions")
-}
-
-model IamAuthVerificationToken {
-  identifier String   @db.VarChar(255)
-  token      String   @unique @db.VarChar(255)
-  expires    DateTime @db.Timestamptz(6)
-
-  @@id([identifier, token])
-  @@map("iam_auth_verification_tokens")
-}
-
-model IamUserNotification {
-  id         String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
-  userId     String    @map("user_id") @db.Uuid
-  channel    String    @default("IN_APP") @db.VarChar(24)
-  title      String    @db.VarChar(200)
-  body       String
-  entityType String?   @map("entity_type") @db.VarChar(64)
-  entityId   String?   @map("entity_id") @db.Uuid
-  isRead     Boolean   @default(false) @map("is_read")
-  readAt     DateTime? @map("read_at") @db.Timestamptz(6)
-  createdAt  DateTime  @default(dbgenerated("timezone('UTC', now())")) @map("created_at") @db.Timestamptz(6)
-
-  user IamUser @relation(fields: [userId], references: [id], onDelete: Cascade)
-
-  @@index([userId, isRead, createdAt(sort: Desc)], map: "idx_iam_notifications_unread")
-  @@map("iam_user_notifications")
-}
-
-model IamLoginAuditEvent {
-  id                  String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
-  userId              String?  @map("user_id") @db.Uuid
-  attemptedIdentifier String   @map("attempted_identifier") @db.VarChar(255)
-  eventType           String   @map("event_type") @db.VarChar(40)
-  ipHash              String?  @map("ip_hash") @db.VarChar(128)
-  userAgent           String?  @map("user_agent")
-  failureReason       String?  @map("failure_reason")
-  occurredAt          DateTime @default(dbgenerated("timezone('UTC', now())")) @map("occurred_at") @db.Timestamptz(6)
-
-  user IamUser? @relation(fields: [userId], references: [id], onDelete: SetNull)
-
-  @@index([userId, occurredAt(sort: Desc)], map: "idx_iam_login_events_user_time")
-  @@map("iam_login_audit_events")
-}
-
-model IamRoleRequest {
-  id                     String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
-  requestCode            String    @unique @map("request_code") @db.VarChar(32)
-  userId                 String    @map("user_id") @db.Uuid
-  requestedRoleId        String    @map("requested_role_id") @db.Uuid
-  requestedScopeType     String    @map("requested_scope_type") @db.VarChar(32)
-  requestedScopeEntityId String?   @map("requested_scope_entity_id") @db.Uuid
-  communityCategory      String?   @map("community_category") @db.VarChar(64)
-  organisationName       String?   @map("organisation_name") @db.VarChar(200)
-  justification          String
-  status                 String    @default("PENDING") @db.VarChar(32)
-  reviewedByUserId       String?   @map("reviewed_by_user_id") @db.Uuid
-  reviewedAt             DateTime? @map("reviewed_at") @db.Timestamptz(6)
-  rejectionReason        String?   @map("rejection_reason")
-  reviewerNotes          String?   @map("reviewer_notes")
-  resultingAssignmentId  String?   @map("resulting_assignment_id") @db.Uuid
-  createdAt              DateTime  @default(dbgenerated("timezone('UTC', now())")) @map("created_at") @db.Timestamptz(6)
-  updatedAt              DateTime  @default(dbgenerated("timezone('UTC', now())")) @updatedAt @map("updated_at") @db.Timestamptz(6)
-
-  applicant     IamUser  @relation("RoleRequestApplicant", fields: [userId], references: [id], onDelete: Cascade)
-  reviewer      IamUser? @relation("RoleRequestReviewer", fields: [reviewedByUserId], references: [id], onDelete: SetNull)
-  requestedRole IamRole  @relation(fields: [requestedRoleId], references: [id], onDelete: Restrict)
-
-  @@index([status, createdAt(sort: Desc)], map: "idx_iam_role_requests_status_created")
-  @@index([userId, createdAt(sort: Desc)], map: "idx_iam_role_requests_user")
-  @@map("iam_role_requests")
-}
-
-model ProducePickupRequest {
-  id                     String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
-  requestCode            String    @unique @map("request_code") @db.VarChar(32)
-  idempotencyKey         String    @unique @map("idempotency_key") @db.VarChar(128)
-  collectorId            String    @map("collector_id") @db.Uuid
-  submittedByUserId      String    @map("submitted_by_user_id") @db.Uuid
-  communityId            String    @map("community_id") @db.Uuid
-  centreId               String    @map("centre_id") @db.Uuid
-  productId              String    @map("product_id") @db.Uuid
-  requestedQuantityGrams BigInt    @map("requested_quantity_grams")
-  preferredPickupDate    DateTime  @map("preferred_pickup_date") @db.Date
-  preferredWindow        String    @default("ANYTIME") @map("preferred_window") @db.VarChar(32)
-  notes                  String?
-  photoStoragePath       String?   @map("photo_storage_path")
-  status                 String    @default("SUBMITTED") @db.VarChar(32)
-  assignedStaffUserId    String?   @map("assigned_staff_user_id") @db.Uuid
-  scheduledFor           DateTime? @map("scheduled_for") @db.Timestamptz(6)
-  arrivedAt              DateTime? @map("arrived_at") @db.Timestamptz(6)
-  completedAt            DateTime? @map("completed_at") @db.Timestamptz(6)
-  cancelledAt            DateTime? @map("cancelled_at") @db.Timestamptz(6)
-  cancelledByUserId      String?   @map("cancelled_by_user_id") @db.Uuid
-  cancellationReason     String?   @map("cancellation_reason")
-  linkedCollectionId     String?   @map("linked_collection_id") @db.Uuid
-  createdAt              DateTime  @default(dbgenerated("timezone('UTC', now())")) @map("created_at") @db.Timestamptz(6)
-  updatedAt              DateTime  @default(dbgenerated("timezone('UTC', now())")) @updatedAt @map("updated_at") @db.Timestamptz(6)
-
-  collector        CommunityCollector  @relation(fields: [collectorId], references: [id], onDelete: Restrict)
-  submittedBy      IamUser             @relation("PickupSubmittedBy", fields: [submittedByUserId], references: [id], onDelete: Restrict)
-  community        GeoCommunity        @relation(fields: [communityId], references: [id], onDelete: Restrict)
-  centre           GeoCollectionCentre @relation(fields: [centreId], references: [id], onDelete: Restrict)
-  product          ProduceProduct      @relation(fields: [productId], references: [id], onDelete: Restrict)
-  assignedStaff    IamUser?            @relation("PickupAssignedStaff", fields: [assignedStaffUserId], references: [id], onDelete: SetNull)
-  cancelledBy      IamUser?            @relation("PickupCancelledBy", fields: [cancelledByUserId], references: [id], onDelete: SetNull)
-  linkedCollection ProduceCollection?  @relation(fields: [linkedCollectionId], references: [id], onDelete: SetNull)
-
-  @@index([collectorId, createdAt(sort: Desc)], map: "idx_pickup_requests_collector_created")
-  @@index([communityId, status, createdAt(sort: Desc)], map: "idx_pickup_requests_community_status")
-  @@index([centreId, status, preferredPickupDate], map: "idx_pickup_requests_centre_status")
-  @@map("produce_pickup_requests")
-}
-
-// ==============================================================================
-// 2. GEO — Geography & Organisations (geo_)
-// ==============================================================================
-
-model GeoDistrict {
-  id              String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
-  districtCode    String   @unique @map("district_code") @db.VarChar(32)
-  stateCode       String   @default("OD") @map("state_code") @db.VarChar(16)
-  nameEn          String   @map("name_en") @db.VarChar(150)
-  nameLocal       String?  @map("name_local") @db.VarChar(150)
-  isActive        Boolean  @default(true) @map("is_active")
-  createdByUserId String?  @map("created_by_user_id") @db.Uuid
-  createdAt       DateTime @default(dbgenerated("timezone('UTC', now())")) @map("created_at") @db.Timestamptz(6)
-  updatedAt       DateTime @default(dbgenerated("timezone('UTC', now())")) @updatedAt @map("updated_at") @db.Timestamptz(6)
-
-  blocks          GeoBlock[]
-  warehouses      GeoWarehouse[]
-  grievanceCases  GrievanceCase[]
-  publicSnapshots DashboardPublicAggregateSnapshot[]
-
-  @@map("geo_districts")
-}
-
-model GeoBlock {
-  id              String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
-  districtId      String   @map("district_id") @db.Uuid
-  blockCode       String   @unique @map("block_code") @db.VarChar(32)
-  nameEn          String   @map("name_en") @db.VarChar(150)
-  nameLocal       String?  @map("name_local") @db.VarChar(150)
-  isActive        Boolean  @default(true) @map("is_active")
-  createdByUserId String?  @map("created_by_user_id") @db.Uuid
-  createdAt       DateTime @default(dbgenerated("timezone('UTC', now())")) @map("created_at") @db.Timestamptz(6)
-  updatedAt       DateTime @default(dbgenerated("timezone('UTC', now())")) @updatedAt @map("updated_at") @db.Timestamptz(6)
-
-  district          GeoDistrict           @relation(fields: [districtId], references: [id], onDelete: Restrict)
-  communities       GeoCommunity[]
-  collectionCentres GeoCollectionCentre[]
-  warehouses        GeoWarehouse[]
-
-  @@index([districtId], map: "idx_geo_blocks_district")
-  @@map("geo_blocks")
-}
-
-model GeoCommunity {
-  id               String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
-  blockId          String   @map("block_id") @db.Uuid
-  communityCode    String   @unique @map("community_code") @db.VarChar(32)
-  gramPanchayat    String   @map("gram_panchayat") @db.VarChar(150)
-  villageNameEn    String   @map("village_name_en") @db.VarChar(150)
-  villageNameLocal String?  @map("village_name_local") @db.VarChar(150)
-  latitude         Decimal? @db.Decimal(9, 6)
-  longitude        Decimal? @db.Decimal(9, 6)
-  isActive         Boolean  @default(true) @map("is_active")
-  createdByUserId  String?  @map("created_by_user_id") @db.Uuid
-  createdAt        DateTime @default(dbgenerated("timezone('UTC', now())")) @map("created_at") @db.Timestamptz(6)
-  updatedAt        DateTime @default(dbgenerated("timezone('UTC', now())")) @updatedAt @map("updated_at") @db.Timestamptz(6)
-
-  block           GeoBlock                  @relation(fields: [blockId], references: [id], onDelete: Restrict)
-  centres         GeoCollectionCentre[]
-  collectors      CommunityCollector[]
-  shgs            CommunityShg[]
-  representatives CommunityRepresentative[]
-  pickupRequests  ProducePickupRequest[]
-
-  @@index([blockId], map: "idx_geo_communities_block")
-  @@map("geo_communities")
-}
-
-model GeoWarehouse {
-  id                  String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
-  warehouseCode       String   @unique @map("warehouse_code") @db.VarChar(32)
-  districtId          String   @map("district_id") @db.Uuid
-  blockId             String?  @map("block_id") @db.Uuid
-  nameEn              String   @map("name_en") @db.VarChar(200)
-  nameLocal           String?  @map("name_local") @db.VarChar(200)
-  address             String
-  totalCapacityGrams  BigInt   @map("total_capacity_grams")
-  status              String   @default("ACTIVE") @db.VarChar(24)
-  createdByUserId     String?  @map("created_by_user_id") @db.Uuid
-  createdAt           DateTime @default(dbgenerated("timezone('UTC', now())")) @map("created_at") @db.Timestamptz(6)
-  updatedAt           DateTime @default(dbgenerated("timezone('UTC', now())")) @updatedAt @map("updated_at") @db.Timestamptz(6)
-
-  district           GeoDistrict           @relation(fields: [districtId], references: [id], onDelete: Restrict)
-  block              GeoBlock?             @relation(fields: [blockId], references: [id], onDelete: Restrict)
-  defaultFromCentres GeoCollectionCentre[]
-  destinedBatches    ProduceBatch[]
-  qualityInspections QualityInspection[]
-  originShipments    LogisticsShipment[]   @relation("OriginWarehouse")
-  destShipments      LogisticsShipment[]   @relation("DestWarehouse")
-  receipts           WarehouseReceipt[]
-  inventoryItems     WarehouseInventory[]
-  dispatches           WarehouseDispatch[]
-  stockReconciliations WarehouseStockReconciliation[]
-  listings             MarketplaceListing[]
-
-  @@index([districtId], map: "idx_geo_warehouses_district")
-  @@map("geo_warehouses")
-}
-
-model GeoCollectionCentre {
-  id                   String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
-  centreCode           String   @unique @map("centre_code") @db.VarChar(32)
-  blockId              String   @map("block_id") @db.Uuid
-  communityId          String?  @map("community_id") @db.Uuid
-  defaultWarehouseId   String?  @map("default_warehouse_id") @db.Uuid
-  nameEn               String   @map("name_en") @db.VarChar(200)
-  nameLocal            String?  @map("name_local") @db.VarChar(200)
-  storageCapacityGrams BigInt   @map("storage_capacity_grams")
-  status               String   @default("ACTIVE") @db.VarChar(24)
-  createdByUserId      String?  @map("created_by_user_id") @db.Uuid
-  createdAt            DateTime @default(dbgenerated("timezone('UTC', now())")) @map("created_at") @db.Timestamptz(6)
-  updatedAt            DateTime @default(dbgenerated("timezone('UTC', now())")) @updatedAt @map("updated_at") @db.Timestamptz(6)
-
-  block              GeoBlock                    @relation(fields: [blockId], references: [id], onDelete: Restrict)
-  community          GeoCommunity?               @relation(fields: [communityId], references: [id], onDelete: SetNull)
-  defaultWarehouse   GeoWarehouse?               @relation(fields: [defaultWarehouseId], references: [id], onDelete: SetNull)
-  collectors         CommunityCollector[]
-  shgs               CommunityShg[]
-  collectionSessions ProduceCollectionSession[]
-  collections        ProduceCollection[]
-  weighments         ProduceWeighmentRecord[]
-  batches            ProduceBatch[]
-  qualityInspections QualityInspection[]
-  originShipments    LogisticsShipment[]
-  pickupRequests     ProducePickupRequest[]
-
-  @@index([blockId], map: "idx_geo_centres_block")
-  @@map("geo_collection_centres")
-}
-
-model GeoOrganisation {
-  id                 String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
-  orgCode            String   @unique @map("org_code") @db.VarChar(48)
-  legalName          String   @map("legal_name") @db.VarChar(250)
-  displayName        String   @map("display_name") @db.VarChar(200)
-  orgType            String   @map("org_type") @db.VarChar(40)
-  registrationNumber String?  @map("registration_number") @db.VarChar(100)
-  verificationStatus String   @default("PENDING") @map("verification_status") @db.VarChar(24)
-  isActive           Boolean  @default(true) @map("is_active")
-  createdByUserId    String?  @map("created_by_user_id") @db.Uuid
-  createdAt          DateTime @default(dbgenerated("timezone('UTC', now())")) @map("created_at") @db.Timestamptz(6)
-  updatedAt          DateTime @default(dbgenerated("timezone('UTC', now())")) @updatedAt @map("updated_at") @db.Timestamptz(6)
-
-  members            GeoOrganisationMember[]
-  shgs               CommunityShg[]
-  logisticsOperators LogisticsOperator[]
-  marketplaceSellers MarketplaceSeller[]
-
-  @@map("geo_organisations")
-}
-
-model GeoOrganisationMember {
-  id               String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
-  organisationId   String   @map("organisation_id") @db.Uuid
-  userId           String   @map("user_id") @db.Uuid
-  orgRole          String   @default("MEMBER") @map("org_role") @db.VarChar(40)
-  status           String   @default("ACTIVE") @db.VarChar(20)
-  assignedByUserId String?  @map("assigned_by_user_id") @db.Uuid
-  joinedAt         DateTime @default(dbgenerated("timezone('UTC', now())")) @map("joined_at") @db.Timestamptz(6)
-
-  organisation GeoOrganisation @relation(fields: [organisationId], references: [id], onDelete: Cascade)
-
-  @@unique([organisationId, userId], map: "uq_geo_org_member")
-  @@map("geo_organisation_members")
-}
-
-// ==============================================================================
-// 3. COMMUNITY — Collectors, SHGs & Assisted Access (community_)
-// ==============================================================================
-
-model CommunityCollector {
-  id                       String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
-  collectorCode            String   @unique @map("collector_code") @db.VarChar(32)
-  userId                   String?  @unique @map("user_id") @db.Uuid
-  communityId              String   @map("community_id") @db.Uuid
-  primaryCentreId          String?  @map("primary_centre_id") @db.Uuid
-  displayAlias             String   @map("display_alias") @db.VarChar(120)
-  verificationStatus       String   @default("PENDING") @map("verification_status") @db.VarChar(24)
-  hasBankAccount           Boolean  @default(false) @map("has_bank_account")
-  paymentEligibilityStatus String   @default("PENDING_BANK_OR_AUTH_METHOD") @map("payment_eligibility_status") @db.VarChar(40)
-  isActive                 Boolean  @default(true) @map("is_active")
-  createdByUserId          String?  @map("created_by_user_id") @db.Uuid
-  createdAt                DateTime @default(dbgenerated("timezone('UTC', now())")) @map("created_at") @db.Timestamptz(6)
-  updatedAt                DateTime @default(dbgenerated("timezone('UTC', now())")) @updatedAt @map("updated_at") @db.Timestamptz(6)
-
-  user              IamUser?                                @relation(fields: [userId], references: [id], onDelete: SetNull)
-  community         GeoCommunity                            @relation(fields: [communityId], references: [id], onDelete: Restrict)
-  primaryCentre     GeoCollectionCentre?                    @relation(fields: [primaryCentreId], references: [id], onDelete: SetNull)
-  profile           CommunityCollectorProfile?
-  shgMemberships    CommunityShgMember[]
-  repAuthorisations CommunityRepresentativeAuthorisation[]
-  consents          CommunityConsentRecord[]
-  collections       ProduceCollection[]
-  entitlements      FinanceCollectorEntitlement[]
-  payoutRequests    FinancePayoutRequest[]
-  grievances        GrievanceCase[]
-  pickupRequests    ProducePickupRequest[]
-
-  @@index([communityId], map: "idx_community_collectors_community")
-  @@map("community_collectors")
-}
-
-model CommunityCollectorProfile {
-  id                             String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
-  collectorId                    String   @unique @map("collector_id") @db.Uuid
-  fullName                       String   @map("full_name") @db.VarChar(200)
-  fullNameLocal                  String?  @map("full_name_local") @db.VarChar(200)
-  gender                         String?  @db.VarChar(24)
-  birthYear                      Int?     @map("birth_year") @db.SmallInt
-  phoneMasked                    String?  @map("phone_masked") @db.VarChar(24)
-  phoneHash                      String?  @map("phone_hash") @db.VarChar(128)
-  bankAccountHolder              String?  @map("bank_account_holder") @db.VarChar(200)
-  bankName                       String?  @map("bank_name") @db.VarChar(150)
-  bankIfsc                       String?  @map("bank_ifsc") @db.VarChar(20)
-  bankAccountLast4               String?  @map("bank_account_last4") @db.VarChar(4)
-  bankAccountHash                String?  @map("bank_account_hash") @db.VarChar(128)
-  dbtBeneficiaryRefMasked        String?  @map("dbt_beneficiary_ref_masked") @db.VarChar(64)
-  alternativePayoutAuthRef       String?  @map("alternative_payout_auth_ref") @db.VarChar(100)
-  alternativePayoutApprovedById  String?  @map("alternative_payout_approved_by_user_id") @db.Uuid
-  updatedByUserId                String?  @map("updated_by_user_id") @db.Uuid
-  createdAt                      DateTime @default(dbgenerated("timezone('UTC', now())")) @map("created_at") @db.Timestamptz(6)
-  updatedAt                      DateTime @default(dbgenerated("timezone('UTC', now())")) @updatedAt @map("updated_at") @db.Timestamptz(6)
-
-  collector CommunityCollector @relation(fields: [collectorId], references: [id], onDelete: Cascade)
-
-  @@map("community_collector_profiles")
-}
-
-model CommunityShg {
-  id              String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
-  shgCode         String   @unique @map("shg_code") @db.VarChar(32)
-  communityId     String   @map("community_id") @db.Uuid
-  organisationId  String?  @map("organisation_id") @db.Uuid
-  primaryCentreId String?  @map("primary_centre_id") @db.Uuid
-  name            String   @db.VarChar(200)
-  registrationRef String?  @map("registration_ref") @db.VarChar(100)
-  status          String   @default("ACTIVE") @db.VarChar(20)
-  createdByUserId String?  @map("created_by_user_id") @db.Uuid
-  createdAt       DateTime @default(dbgenerated("timezone('UTC', now())")) @map("created_at") @db.Timestamptz(6)
-  updatedAt       DateTime @default(dbgenerated("timezone('UTC', now())")) @updatedAt @map("updated_at") @db.Timestamptz(6)
-
-  community          GeoCommunity              @relation(fields: [communityId], references: [id], onDelete: Restrict)
-  organisation       GeoOrganisation?          @relation(fields: [organisationId], references: [id], onDelete: SetNull)
-  primaryCentre      GeoCollectionCentre?      @relation(fields: [primaryCentreId], references: [id], onDelete: SetNull)
-  members            CommunityShgMember[]
-  representatives    CommunityRepresentative[]
-  collections        ProduceCollection[]
-  batches            ProduceBatch[]
-  marketplaceSellers MarketplaceSeller[]
-
-  @@map("community_shgs")
-}
-
-model CommunityShgMember {
-  id              String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
-  shgId           String    @map("shg_id") @db.Uuid
-  collectorId     String    @map("collector_id") @db.Uuid
-  memberRole      String    @default("MEMBER") @map("member_role") @db.VarChar(24)
-  isActive        Boolean   @default(true) @map("is_active")
-  joinedOn        DateTime  @default(dbgenerated("CURRENT_DATE")) @map("joined_on") @db.Date
-  leftOn          DateTime? @map("left_on") @db.Date
-  createdByUserId String?   @map("created_by_user_id") @db.Uuid
-  createdAt       DateTime  @default(dbgenerated("timezone('UTC', now())")) @map("created_at") @db.Timestamptz(6)
-
-  shg       CommunityShg       @relation(fields: [shgId], references: [id], onDelete: Cascade)
-  collector CommunityCollector @relation(fields: [collectorId], references: [id], onDelete: Cascade)
-
-  @@map("community_shg_members")
-}
-
-model CommunityRepresentative {
-  id                 String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
-  userId             String   @unique @map("user_id") @db.Uuid
-  shgId              String?  @map("shg_id") @db.Uuid
-  communityId        String   @map("community_id") @db.Uuid
-  repCode            String   @unique @map("rep_code") @db.VarChar(32)
-  verificationStatus String   @default("PENDING") @map("verification_status") @db.VarChar(24)
-  isActive           Boolean  @default(true) @map("is_active")
-  createdByUserId    String?  @map("created_by_user_id") @db.Uuid
-  createdAt          DateTime @default(dbgenerated("timezone('UTC', now())")) @map("created_at") @db.Timestamptz(6)
-  updatedAt          DateTime @default(dbgenerated("timezone('UTC', now())")) @updatedAt @map("updated_at") @db.Timestamptz(6)
-
-  user           IamUser                                 @relation(fields: [userId], references: [id], onDelete: Restrict)
-  shg            CommunityShg?                           @relation(fields: [shgId], references: [id], onDelete: SetNull)
-  community      GeoCommunity                            @relation(fields: [communityId], references: [id], onDelete: Restrict)
-  authorisations CommunityRepresentativeAuthorisation[]
-  collections    ProduceCollection[]
-
-  @@map("community_representatives")
-}
-
-model CommunityRepresentativeAuthorisation {
-  id               String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
-  collectorId      String    @map("collector_id") @db.Uuid
-  representativeId String    @map("representative_id") @db.Uuid
-  scope            String    @db.VarChar(32)
-  status           String    @default("ACTIVE") @db.VarChar(20)
-  validFrom        DateTime  @default(dbgenerated("timezone('UTC', now())")) @map("valid_from") @db.Timestamptz(6)
-  validTo          DateTime? @map("valid_to") @db.Timestamptz(6)
-  approvedByUserId String?   @map("approved_by_user_id") @db.Uuid
-  revokedAt        DateTime? @map("revoked_at") @db.Timestamptz(6)
-  revokedByUserId  String?   @map("revoked_by_user_id") @db.Uuid
-  createdAt        DateTime  @default(dbgenerated("timezone('UTC', now())")) @map("created_at") @db.Timestamptz(6)
-
-  collector      CommunityCollector      @relation(fields: [collectorId], references: [id], onDelete: Cascade)
-  representative CommunityRepresentative @relation(fields: [representativeId], references: [id], onDelete: Restrict)
-
-  @@map("community_representative_authorisations")
-}
-
-model CommunityConsentRecord {
-  id                String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
-  collectorId       String    @map("collector_id") @db.Uuid
-  consentType       String    @map("consent_type") @db.VarChar(40)
-  storageBucket     String    @map("storage_bucket") @db.VarChar(120)
-  storageObjectPath String    @map("storage_object_path")
-  mimeType          String    @map("mime_type") @db.VarChar(100)
-  fileSizeBytes     BigInt    @map("file_size_bytes")
-  sha256Hash        String    @map("sha256_hash") @db.Char(64)
-  capturedByUserId  String    @map("captured_by_user_id") @db.Uuid
-  grantedAt         DateTime  @default(dbgenerated("timezone('UTC', now())")) @map("granted_at") @db.Timestamptz(6)
-  revokedAt         DateTime? @map("revoked_at") @db.Timestamptz(6)
-
-  collector CommunityCollector @relation(fields: [collectorId], references: [id], onDelete: Cascade)
-
-  @@map("community_consent_records")
-}
-
-// ==============================================================================
-// 4. PRODUCE & QUALITY (produce_, quality_)
-// ==============================================================================
-
-model ProduceCategory {
-  id           String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
-  categoryCode String   @unique @map("category_code") @db.VarChar(32)
-  nameEn       String   @map("name_en") @db.VarChar(150)
-  nameLocal    String?  @map("name_local") @db.VarChar(150)
-  description  String?
-  isActive     Boolean  @default(true) @map("is_active")
-  createdAt    DateTime @default(dbgenerated("timezone('UTC', now())")) @map("created_at") @db.Timestamptz(6)
-  updatedAt    DateTime @default(dbgenerated("timezone('UTC', now())")) @updatedAt @map("updated_at") @db.Timestamptz(6)
-
-  products ProduceProduct[]
-
-  @@map("produce_categories")
-}
-
-model ProduceProduct {
-  id                           String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
-  categoryId                   String   @map("category_id") @db.Uuid
-  productCode                  String   @unique @map("product_code") @db.VarChar(32)
-  slug                         String   @unique @db.VarChar(80)
-  nameEn                       String   @map("name_en") @db.VarChar(180)
-  nameLocal                    String?  @map("name_local") @db.VarChar(180)
-  scientificName               String?  @map("scientific_name") @db.VarChar(180)
-  standardUnit                 String   @default("GRAMS") @map("standard_unit") @db.VarChar(16)
-  defaultTareGrams             BigInt   @default(0) @map("default_tare_grams")
-  allowableTransitShrinkageBps Int      @default(150) @map("allowable_transit_shrinkage_bps")
-  isActive                     Boolean  @default(true) @map("is_active")
-  createdByUserId              String?  @map("created_by_user_id") @db.Uuid
-  createdAt                    DateTime @default(dbgenerated("timezone('UTC', now())")) @map("created_at") @db.Timestamptz(6)
-  updatedAt                    DateTime @default(dbgenerated("timezone('UTC', now())")) @updatedAt @map("updated_at") @db.Timestamptz(6)
-
-  category          ProduceCategory                  @relation(fields: [categoryId], references: [id], onDelete: Restrict)
-  collectionItems   ProduceCollectionItem[]
-  batches           ProduceBatch[]
-  qualityStandards  QualityStandard[]
-  warehouseStock    WarehouseInventory[]
-  procurementPrices FinanceProcurementPrice[]
-  listings          MarketplaceListing[]
-  publicSnapshots   DashboardPublicAggregateSnapshot[]
-  pickupRequests    ProducePickupRequest[]
-
-  @@map("produce_products")
-}
-
-model ProduceSeason {
-  id              String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
-  seasonCode      String   @unique @map("season_code") @db.VarChar(32)
-  name            String   @db.VarChar(150)
-  startDate       DateTime @map("start_date") @db.Date
-  endDate         DateTime @map("end_date") @db.Date
-  status          String   @default("PLANNED") @db.VarChar(20)
-  createdByUserId String?  @map("created_by_user_id") @db.Uuid
-  createdAt       DateTime @default(dbgenerated("timezone('UTC', now())")) @map("created_at") @db.Timestamptz(6)
-  updatedAt       DateTime @default(dbgenerated("timezone('UTC', now())")) @updatedAt @map("updated_at") @db.Timestamptz(6)
-
-  sessions ProduceCollectionSession[]
-  batches  ProduceBatch[]
-
-  @@map("produce_seasons")
-}
-
-model ProduceCollectionSession {
-  id             String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
-  sessionCode    String    @unique @map("session_code") @db.VarChar(40)
-  centreId       String    @map("centre_id") @db.Uuid
-  seasonId       String    @map("season_id") @db.Uuid
-  openedByUserId String    @map("opened_by_user_id") @db.Uuid
-  closedByUserId String?   @map("closed_by_user_id") @db.Uuid
-  openedAt       DateTime  @default(dbgenerated("timezone('UTC', now())")) @map("opened_at") @db.Timestamptz(6)
-  closedAt       DateTime? @map("closed_at") @db.Timestamptz(6)
-  status         String    @default("OPEN") @db.VarChar(20)
-
-  centre      GeoCollectionCentre @relation(fields: [centreId], references: [id], onDelete: Restrict)
-  season      ProduceSeason       @relation(fields: [seasonId], references: [id], onDelete: Restrict)
-  collections ProduceCollection[]
-
-  @@map("produce_collection_sessions")
-}
-
-model ProduceCollection {
-  id               String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
-  collectionCode   String   @unique @map("collection_code") @db.VarChar(32)
-  idempotencyKey   String   @unique @map("idempotency_key") @db.VarChar(128)
-  sessionId        String   @map("session_id") @db.Uuid
-  centreId         String   @map("centre_id") @db.Uuid
-  collectorId      String   @map("collector_id") @db.Uuid
-  shgId            String?  @map("shg_id") @db.Uuid
-  assistedByRepId  String?  @map("assisted_by_rep_id") @db.Uuid
-  recordedByUserId String   @map("recorded_by_user_id") @db.Uuid
-  submissionMode   String   @map("submission_mode") @db.VarChar(24)
-  status           String   @default("SUBMITTED") @db.VarChar(24)
-  notes            String?
-  submittedAt      DateTime @default(dbgenerated("timezone('UTC', now())")) @map("submitted_at") @db.Timestamptz(6)
-  createdAt        DateTime @default(dbgenerated("timezone('UTC', now())")) @map("created_at") @db.Timestamptz(6)
-  updatedAt        DateTime @default(dbgenerated("timezone('UTC', now())")) @updatedAt @map("updated_at") @db.Timestamptz(6)
-
-  session        ProduceCollectionSession @relation(fields: [sessionId], references: [id], onDelete: Restrict)
-  centre         GeoCollectionCentre      @relation(fields: [centreId], references: [id], onDelete: Restrict)
-  collector      CommunityCollector       @relation(fields: [collectorId], references: [id], onDelete: Restrict)
-  shg            CommunityShg?            @relation(fields: [shgId], references: [id], onDelete: SetNull)
-  assistedByRep  CommunityRepresentative? @relation(fields: [assistedByRepId], references: [id], onDelete: SetNull)
-  items          ProduceCollectionItem[]
-  pickupRequests ProducePickupRequest[]
-
-  @@map("produce_collections")
-}
-
-model ProduceCollectionItem {
-  id                String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
-  collectionId      String   @map("collection_id") @db.Uuid
-  productId         String   @map("product_id") @db.Uuid
-  declaredBagCount  Int      @default(1) @map("declared_bag_count")
-  acceptedNetGrams  BigInt?  @map("accepted_net_grams")
-  preliminaryGrade  String?  @map("preliminary_grade") @db.VarChar(32)
-  status            String   @default("PENDING_WEIGHMENT") @db.VarChar(24)
-  createdAt         DateTime @default(dbgenerated("timezone('UTC', now())")) @map("created_at") @db.Timestamptz(6)
-  updatedAt         DateTime @default(dbgenerated("timezone('UTC', now())")) @updatedAt @map("updated_at") @db.Timestamptz(6)
-
-  collection  ProduceCollection           @relation(fields: [collectionId], references: [id], onDelete: Cascade)
-  product     ProduceProduct              @relation(fields: [productId], references: [id], onDelete: Restrict)
-  weighments  ProduceWeighmentRecord[]
-  batchItems  ProduceBatchItem[]
-  entitlement FinanceCollectorEntitlement?
-
-  @@map("produce_collection_items")
-}
-
-model ProduceWeighmentRecord {
-  id                    String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
-  collectionItemId      String   @map("collection_item_id") @db.Uuid
-  centreId              String   @map("centre_id") @db.Uuid
-  operatorUserId        String   @map("operator_user_id") @db.Uuid
-  supersedesWeighmentId String?  @map("supersedes_weighment_id") @db.Uuid
-  grossWeightGrams      BigInt   @map("gross_weight_grams")
-  tareWeightGrams       BigInt   @map("tare_weight_grams")
-  netWeightGrams        BigInt   @map("net_weight_grams")
-  bagCount              Int      @default(1) @map("bag_count")
-  scaleDeviceRef        String?  @map("scale_device_ref") @db.VarChar(80)
-  isCurrent             Boolean  @default(true) @map("is_current")
-  correctionReason      String?  @map("correction_reason")
-  weighedAt             DateTime @default(dbgenerated("timezone('UTC', now())")) @map("weighed_at") @db.Timestamptz(6)
-  createdAt             DateTime @default(dbgenerated("timezone('UTC', now())")) @map("created_at") @db.Timestamptz(6)
-
-  collectionItem ProduceCollectionItem       @relation(fields: [collectionItemId], references: [id], onDelete: Restrict)
-  centre         GeoCollectionCentre         @relation(fields: [centreId], references: [id], onDelete: Restrict)
-  evidence       ProduceWeighmentEvidence[]
-  entitlements   FinanceCollectorEntitlement[]
-
-  @@map("produce_weighment_records")
-}
-
-model ProduceWeighmentEvidence {
-  id                String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
-  weighmentId       String   @map("weighment_id") @db.Uuid
-  evidenceType      String   @map("evidence_type") @db.VarChar(32)
-  storageBucket     String   @map("storage_bucket") @db.VarChar(120)
-  storageObjectPath String   @map("storage_object_path")
-  mimeType          String   @map("mime_type") @db.VarChar(100)
-  fileSizeBytes     BigInt   @map("file_size_bytes")
-  sha256Hash        String   @map("sha256_hash") @db.Char(64)
-  uploadedByUserId  String   @map("uploaded_by_user_id") @db.Uuid
-  capturedAt        DateTime @default(dbgenerated("timezone('UTC', now())")) @map("captured_at") @db.Timestamptz(6)
-
-  weighment ProduceWeighmentRecord @relation(fields: [weighmentId], references: [id], onDelete: Cascade)
-
-  @@map("produce_weighment_evidence")
-}
-
-model ProduceBatch {
-  id                     String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
-  batchCode              String   @unique @map("batch_code") @db.VarChar(32)
-  productId              String   @map("product_id") @db.Uuid
-  seasonId               String   @map("season_id") @db.Uuid
-  centreId               String   @map("centre_id") @db.Uuid
-  shgId                  String?  @map("shg_id") @db.Uuid
-  destinationWarehouseId String?  @map("destination_warehouse_id") @db.Uuid
-  totalNetGrams          BigInt   @map("total_net_grams")
-  totalBags              Int      @map("total_bags")
-  status                 String   @default("AGGREGATING") @db.VarChar(32)
-  createdByUserId        String   @map("created_by_user_id") @db.Uuid
-  createdAt              DateTime @default(dbgenerated("timezone('UTC', now())")) @map("created_at") @db.Timestamptz(6)
-  updatedAt              DateTime @default(dbgenerated("timezone('UTC', now())")) @updatedAt @map("updated_at") @db.Timestamptz(6)
-
-  product              ProduceProduct       @relation(fields: [productId], references: [id], onDelete: Restrict)
-  season               ProduceSeason        @relation(fields: [seasonId], references: [id], onDelete: Restrict)
-  centre               GeoCollectionCentre  @relation(fields: [centreId], references: [id], onDelete: Restrict)
-  shg                  CommunityShg?        @relation(fields: [shgId], references: [id], onDelete: SetNull)
-  destinationWarehouse GeoWarehouse?        @relation(fields: [destinationWarehouseId], references: [id], onDelete: SetNull)
-  items                ProduceBatchItem[]
-  qrCodes              ProduceBatchQrCode[]
-  qualityInspections   QualityInspection[]
-  shipmentItems        LogisticsShipmentItem[]
-  warehouseStock       WarehouseInventory[]
-
-  @@map("produce_batches")
-}
-
-model ProduceBatchItem {
-  id               String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
-  batchId          String   @map("batch_id") @db.Uuid
-  collectionItemId String   @map("collection_item_id") @db.Uuid
-  allocatedGrams   BigInt   @map("allocated_grams")
-  createdAt        DateTime @default(dbgenerated("timezone('UTC', now())")) @map("created_at") @db.Timestamptz(6)
-
-  batch          ProduceBatch          @relation(fields: [batchId], references: [id], onDelete: Restrict)
-  collectionItem ProduceCollectionItem @relation(fields: [collectionItemId], references: [id], onDelete: Restrict)
-
-  @@unique([batchId, collectionItemId], map: "uq_produce_batch_collection_item")
-  @@map("produce_batch_items")
-}
-
-model ProduceBatchQrCode {
-  id               String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
-  batchId          String    @map("batch_id") @db.Uuid
-  qrPayloadToken   String    @unique @map("qr_payload_token") @db.VarChar(160)
-  qrVersion        Int       @default(1) @map("qr_version")
-  status           String    @default("ACTIVE") @db.VarChar(20)
-  issuedByUserId   String    @map("issued_by_user_id") @db.Uuid
-  issuedAt         DateTime  @default(dbgenerated("timezone('UTC', now())")) @map("issued_at") @db.Timestamptz(6)
-  revokedAt        DateTime? @map("revoked_at") @db.Timestamptz(6)
-  revocationReason String?   @map("revocation_reason")
-
-  batch ProduceBatch @relation(fields: [batchId], references: [id], onDelete: Restrict)
-
-  @@map("produce_batch_qr_codes")
-}
-
-model QualityStandard {
-  id                   String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
-  productId            String    @map("product_id") @db.Uuid
-  standardCode         String    @unique @map("standard_code") @db.VarChar(48)
-  gradeCode            String    @map("grade_code") @db.VarChar(32)
-  maxMoistureBps       Int       @map("max_moisture_bps")
-  maxForeignMatterBps  Int       @default(200) @map("max_foreign_matter_bps")
-  minSoundKernelBps    Int?      @map("min_sound_kernel_bps")
-  effectiveFrom        DateTime  @default(dbgenerated("timezone('UTC', now())")) @map("effective_from") @db.Timestamptz(6)
-  effectiveTo          DateTime? @map("effective_to") @db.Timestamptz(6)
-  isActive             Boolean   @default(true) @map("is_active")
-  createdByUserId      String?   @map("created_by_user_id") @db.Uuid
-  createdAt            DateTime  @default(dbgenerated("timezone('UTC', now())")) @map("created_at") @db.Timestamptz(6)
-  updatedAt            DateTime  @default(dbgenerated("timezone('UTC', now())")) @updatedAt @map("updated_at") @db.Timestamptz(6)
-
-  product     ProduceProduct      @relation(fields: [productId], references: [id], onDelete: Restrict)
-  inspections QualityInspection[]
-
-  @@map("quality_standards")
-}
-
-model QualityInspection {
-  id              String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
-  inspectionCode  String   @unique @map("inspection_code") @db.VarChar(32)
-  batchId         String   @map("batch_id") @db.Uuid
-  standardId      String   @map("standard_id") @db.Uuid
-  inspectorUserId String   @map("inspector_user_id") @db.Uuid
-  centreId        String?  @map("centre_id") @db.Uuid
-  warehouseId     String?  @map("warehouse_id") @db.Uuid
-  inspectionStage String   @map("inspection_stage") @db.VarChar(32)
-  overallGrade    String?  @map("overall_grade") @db.VarChar(32)
-  status          String   @default("IN_PROGRESS") @db.VarChar(24)
-  inspectedAt     DateTime @default(dbgenerated("timezone('UTC', now())")) @map("inspected_at") @db.Timestamptz(6)
-  createdAt       DateTime @default(dbgenerated("timezone('UTC', now())")) @map("created_at") @db.Timestamptz(6)
-  updatedAt       DateTime @default(dbgenerated("timezone('UTC', now())")) @updatedAt @map("updated_at") @db.Timestamptz(6)
-
-  batch            ProduceBatch                 @relation(fields: [batchId], references: [id], onDelete: Restrict)
-  standard         QualityStandard              @relation(fields: [standardId], references: [id], onDelete: Restrict)
-  centre           GeoCollectionCentre?         @relation(fields: [centreId], references: [id], onDelete: Restrict)
-  warehouse        GeoWarehouse?                @relation(fields: [warehouseId], references: [id], onDelete: Restrict)
-  moistureReadings QualityMoistureReading[]
-  parameters       QualityInspectionParameter[]
-  evidence         QualityInspectionEvidence[]
-  decision         QualityVerificationDecision?
-
-  @@map("quality_inspections")
-}
-
-model QualityMoistureReading {
-  id              String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
-  inspectionId    String   @map("inspection_id") @db.Uuid
-  sampleNumber    Int      @map("sample_number")
-  moistureBps     Int      @map("moisture_bps")
-  measurementUnit String   @default("BASIS_POINTS_PERCENT") @map("measurement_unit") @db.VarChar(32)
-  instrumentRef   String?  @map("instrument_ref") @db.VarChar(100)
-  recordedAt      DateTime @default(dbgenerated("timezone('UTC', now())")) @map("recorded_at") @db.Timestamptz(6)
-
-  inspection QualityInspection @relation(fields: [inspectionId], references: [id], onDelete: Cascade)
-
-  @@unique([inspectionId, sampleNumber], map: "uq_quality_moisture_sample")
-  @@map("quality_moisture_readings")
-}
-
-model QualityInspectionParameter {
-  id            String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
-  inspectionId  String   @map("inspection_id") @db.Uuid
-  parameterName String   @map("parameter_name") @db.VarChar(100)
-  measuredValue String   @map("measured_value") @db.VarChar(80)
-  unit          String   @db.VarChar(32)
-  passed        Boolean
-  createdAt     DateTime @default(dbgenerated("timezone('UTC', now())")) @map("created_at") @db.Timestamptz(6)
-
-  inspection QualityInspection @relation(fields: [inspectionId], references: [id], onDelete: Cascade)
-
-  @@map("quality_inspection_parameters")
-}
-
-model QualityInspectionEvidence {
-  id                String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
-  inspectionId      String   @map("inspection_id") @db.Uuid
-  evidenceType      String   @map("evidence_type") @db.VarChar(32)
-  storageBucket     String   @map("storage_bucket") @db.VarChar(120)
-  storageObjectPath String   @map("storage_object_path")
-  mimeType          String   @map("mime_type") @db.VarChar(100)
-  fileSizeBytes     BigInt   @map("file_size_bytes")
-  sha256Hash        String   @map("sha256_hash") @db.Char(64)
-  uploadedByUserId  String   @map("uploaded_by_user_id") @db.Uuid
-  capturedAt        DateTime @default(dbgenerated("timezone('UTC', now())")) @map("captured_at") @db.Timestamptz(6)
-
-  inspection QualityInspection @relation(fields: [inspectionId], references: [id], onDelete: Cascade)
-
-  @@map("quality_inspection_evidence")
-}
-
-model QualityVerificationDecision {
-  id              String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
-  inspectionId    String   @unique @map("inspection_id") @db.Uuid
-  decidedByUserId String   @map("decided_by_user_id") @db.Uuid
-  decision        String   @db.VarChar(24)
-  rejectionReason String?  @map("rejection_reason")
-  notes           String?
-  decidedAt       DateTime @default(dbgenerated("timezone('UTC', now())")) @map("decided_at") @db.Timestamptz(6)
-
-  inspection QualityInspection @relation(fields: [inspectionId], references: [id], onDelete: Cascade)
-
-  @@map("quality_verification_decisions")
-}
-
-// ==============================================================================
-// 5. LOGISTICS & WAREHOUSE (logistics_, warehouse_)
-// ==============================================================================
-
-model LogisticsOperator {
-  id                 String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
-  operatorCode       String   @unique @map("operator_code") @db.VarChar(32)
-  organisationId     String?  @map("organisation_id") @db.Uuid
-  name               String   @db.VarChar(200)
-  carrierType        String   @map("carrier_type") @db.VarChar(40)
-  registrationNumber String   @map("registration_number") @db.VarChar(100)
-  verificationStatus String   @default("PENDING") @map("verification_status") @db.VarChar(24)
-  isActive           Boolean  @default(true) @map("is_active")
-  createdByUserId    String?  @map("created_by_user_id") @db.Uuid
-  createdAt          DateTime @default(dbgenerated("timezone('UTC', now())")) @map("created_at") @db.Timestamptz(6)
-  updatedAt          DateTime @default(dbgenerated("timezone('UTC', now())")) @updatedAt @map("updated_at") @db.Timestamptz(6)
-
-  organisation GeoOrganisation?   @relation(fields: [organisationId], references: [id], onDelete: SetNull)
-  vehicles     LogisticsVehicle[]
-  shipments    LogisticsShipment[]
-
-  @@map("logistics_operators")
-}
-
-model LogisticsVehicle {
-  id                String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
-  operatorId        String   @map("operator_id") @db.Uuid
-  registrationPlate String   @unique @map("registration_plate") @db.VarChar(32)
-  vehicleType       String   @map("vehicle_type") @db.VarChar(64)
-  capacityGrams     BigInt   @map("capacity_grams")
-  isActive          Boolean  @default(true) @map("is_active")
-  createdAt         DateTime @default(dbgenerated("timezone('UTC', now())")) @map("created_at") @db.Timestamptz(6)
-  updatedAt         DateTime @default(dbgenerated("timezone('UTC', now())")) @updatedAt @map("updated_at") @db.Timestamptz(6)
-
-  operator  LogisticsOperator  @relation(fields: [operatorId], references: [id], onDelete: Restrict)
-  shipments LogisticsShipment[]
-
-  @@map("logistics_vehicles")
-}
-
-model LogisticsShipment {
-  id                     String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
-  shipmentCode           String    @unique @map("shipment_code") @db.VarChar(32)
-  operatorId             String    @map("operator_id") @db.Uuid
-  vehicleId              String    @map("vehicle_id") @db.Uuid
-  originCentreId         String?   @map("origin_centre_id") @db.Uuid
-  originWarehouseId      String?   @map("origin_warehouse_id") @db.Uuid
-  destinationWarehouseId String?   @map("destination_warehouse_id") @db.Uuid
-  destinationAddress     String?   @map("destination_address")
-  waybillNumber          String?   @map("waybill_number") @db.VarChar(80)
-  sealTagRef             String    @map("seal_tag_ref") @db.VarChar(120)
-  dispatchedGrossGrams   BigInt    @map("dispatched_gross_grams")
-  dispatchedNetGrams     BigInt    @map("dispatched_net_grams")
-  receivedNetGrams       BigInt?   @map("received_net_grams")
-  dispatchedByUserId     String    @map("dispatched_by_user_id") @db.Uuid
-  receivedByUserId       String?   @map("received_by_user_id") @db.Uuid
-  status                 String    @default("CREATED") @db.VarChar(32)
-  dispatchedAt           DateTime? @map("dispatched_at") @db.Timestamptz(6)
-  estimatedArrivalAt     DateTime? @map("estimated_arrival_at") @db.Timestamptz(6)
-  deliveredAt            DateTime? @map("delivered_at") @db.Timestamptz(6)
-  createdAt              DateTime  @default(dbgenerated("timezone('UTC', now())")) @map("created_at") @db.Timestamptz(6)
-  updatedAt              DateTime  @default(dbgenerated("timezone('UTC', now())")) @updatedAt @map("updated_at") @db.Timestamptz(6)
-
-  operator             LogisticsOperator           @relation(fields: [operatorId], references: [id], onDelete: Restrict)
-  vehicle              LogisticsVehicle            @relation(fields: [vehicleId], references: [id], onDelete: Restrict)
-  originCentre         GeoCollectionCentre?        @relation(fields: [originCentreId], references: [id], onDelete: Restrict)
-  originWarehouse      GeoWarehouse?               @relation("OriginWarehouse", fields: [originWarehouseId], references: [id], onDelete: Restrict)
-  destinationWarehouse GeoWarehouse?               @relation("DestWarehouse", fields: [destinationWarehouseId], references: [id], onDelete: Restrict)
-  items                LogisticsShipmentItem[]
-  custodyTransfers     LogisticsCustodyTransfer[]
-  transitInspections   LogisticsTransitInspection[]
-  trackingEvents       LogisticsTrackingEvent[]
-  evidence             LogisticsTransportEvidence[]
-  warehouseReceipt     WarehouseReceipt?
-  warehouseDispatches  WarehouseDispatch[]
-
-  @@map("logistics_shipments")
-}
-
-model LogisticsShipmentItem {
-  id              String  @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
-  shipmentId      String  @map("shipment_id") @db.Uuid
-  batchId         String  @map("batch_id") @db.Uuid
-  dispatchedGrams BigInt  @map("dispatched_grams")
-  receivedGrams   BigInt? @map("received_grams")
-  varianceGrams   BigInt? @map("variance_grams")
-
-  shipment LogisticsShipment @relation(fields: [shipmentId], references: [id], onDelete: Cascade)
-  batch    ProduceBatch      @relation(fields: [batchId], references: [id], onDelete: Restrict)
-
-  @@unique([shipmentId, batchId], map: "uq_logistics_shipment_batch")
-  @@map("logistics_shipment_items")
-}
-
-model LogisticsCustodyTransfer {
-  id               String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
-  shipmentId       String   @map("shipment_id") @db.Uuid
-  fromUserId       String   @map("from_user_id") @db.Uuid
-  toUserId         String   @map("to_user_id") @db.Uuid
-  transferStage    String   @map("transfer_stage") @db.VarChar(40)
-  sealIntact       Boolean  @default(true) @map("seal_intact")
-  tarpaulinSecured Boolean  @default(true) @map("tarpaulin_secured")
-  notes            String?
-  transferredAt    DateTime @default(dbgenerated("timezone('UTC', now())")) @map("transferred_at") @db.Timestamptz(6)
-
-  shipment LogisticsShipment @relation(fields: [shipmentId], references: [id], onDelete: Cascade)
-
-  @@map("logistics_custody_transfers")
-}
-
-model LogisticsTransitInspection {
-  id                   String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
-  shipmentId           String   @map("shipment_id") @db.Uuid
-  inspectorUserId      String   @map("inspector_user_id") @db.Uuid
-  checkpointName       String   @map("checkpoint_name") @db.VarChar(150)
-  observedTempTenthsC  Int?     @map("observed_temp_tenths_c")
-  observedMoistureBps  Int?     @map("observed_moisture_bps")
-  discrepancyType      String   @default("NONE") @map("discrepancy_type") @db.VarChar(32)
-  damageGrams          BigInt   @default(0) @map("damage_grams")
-  notes                String?
-  inspectedAt          DateTime @default(dbgenerated("timezone('UTC', now())")) @map("inspected_at") @db.Timestamptz(6)
-
-  shipment LogisticsShipment @relation(fields: [shipmentId], references: [id], onDelete: Cascade)
-
-  @@map("logistics_transit_inspections")
-}
-
-model LogisticsTrackingEvent {
-  id               String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
-  shipmentId       String   @map("shipment_id") @db.Uuid
-  recordedByUserId String   @map("recorded_by_user_id") @db.Uuid
-  eventType        String   @map("event_type") @db.VarChar(48)
-  locationLabel    String   @map("location_label") @db.VarChar(200)
-  notes            String?
-  occurredAt       DateTime @default(dbgenerated("timezone('UTC', now())")) @map("occurred_at") @db.Timestamptz(6)
-
-  shipment LogisticsShipment @relation(fields: [shipmentId], references: [id], onDelete: Cascade)
-
-  @@map("logistics_tracking_events")
-}
-
-model LogisticsTransportEvidence {
-  id                String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
-  shipmentId        String   @map("shipment_id") @db.Uuid
-  evidenceType      String   @map("evidence_type") @db.VarChar(32)
-  storageBucket     String   @map("storage_bucket") @db.VarChar(120)
-  storageObjectPath String   @map("storage_object_path")
-  mimeType          String   @map("mime_type") @db.VarChar(100)
-  fileSizeBytes     BigInt   @map("file_size_bytes")
-  sha256Hash        String   @map("sha256_hash") @db.Char(64)
-  uploadedByUserId  String   @map("uploaded_by_user_id") @db.Uuid
-  capturedAt        DateTime @default(dbgenerated("timezone('UTC', now())")) @map("captured_at") @db.Timestamptz(6)
-
-  shipment LogisticsShipment @relation(fields: [shipmentId], references: [id], onDelete: Cascade)
-
-  @@map("logistics_transport_evidence")
-}
-
-model WarehouseReceipt {
-  id                       String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
-  receiptCode              String   @unique @map("receipt_code") @db.VarChar(32)
-  warehouseId              String   @map("warehouse_id") @db.Uuid
-  shipmentId               String   @unique @map("shipment_id") @db.Uuid
-  receivedByUserId         String   @map("received_by_user_id") @db.Uuid
-  arrivalGrossGrams        BigInt   @map("arrival_gross_grams")
-  arrivalTareGrams         BigInt   @map("arrival_tare_grams")
-  arrivalNetGrams          BigInt   @map("arrival_net_grams")
-  allowableShrinkageGrams  BigInt   @default(0) @map("allowable_shrinkage_grams")
-  unexplainedVarianceGrams BigInt   @default(0) @map("unexplained_variance_grams")
-  quarantineTriggered      Boolean  @default(false) @map("quarantine_triggered")
-  notes                    String?
-  receivedAt               DateTime @default(dbgenerated("timezone('UTC', now())")) @map("received_at") @db.Timestamptz(6)
-
-  warehouse GeoWarehouse      @relation(fields: [warehouseId], references: [id], onDelete: Restrict)
-  shipment  LogisticsShipment @relation(fields: [shipmentId], references: [id], onDelete: Restrict)
-
-  @@map("warehouse_receipts")
-}
-
-model WarehouseInventory {
-  id             String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
-  warehouseId    String   @map("warehouse_id") @db.Uuid
-  batchId        String   @map("batch_id") @db.Uuid
-  productId      String   @map("product_id") @db.Uuid
-  storageBayCode String?  @map("storage_bay_code") @db.VarChar(48)
-  gradeCode      String   @map("grade_code") @db.VarChar(32)
-  onHandGrams    BigInt   @default(0) @map("on_hand_grams")
-  allocatedGrams BigInt   @default(0) @map("allocated_grams")
-  reservedGrams  BigInt   @default(0) @map("reserved_grams")
-  status         String   @default("AVAILABLE") @db.VarChar(24)
-  createdAt      DateTime @default(dbgenerated("timezone('UTC', now())")) @map("created_at") @db.Timestamptz(6)
-  updatedAt      DateTime @default(dbgenerated("timezone('UTC', now())")) @updatedAt @map("updated_at") @db.Timestamptz(6)
-
-  warehouse       GeoWarehouse                @relation(fields: [warehouseId], references: [id], onDelete: Restrict)
-  batch           ProduceBatch                @relation(fields: [batchId], references: [id], onDelete: Restrict)
-  product         ProduceProduct              @relation(fields: [productId], references: [id], onDelete: Restrict)
-  movements       WarehouseInventoryMovement[]
-  allocations     WarehouseStockAllocation[]
-  reservations    WarehouseStockReservation[]
-  adjustments     WarehouseStockAdjustment[]
-  reconciliations WarehouseStockReconciliation[]
-
-  @@unique([warehouseId, batchId], map: "uq_warehouse_inventory_batch")
-  @@map("warehouse_inventory")
-}
-
-model WarehouseInventoryMovement {
-  id                String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
-  idempotencyKey    String   @unique @map("idempotency_key") @db.VarChar(128)
-  inventoryId       String   @map("inventory_id") @db.Uuid
-  movementType      String   @map("movement_type") @db.VarChar(32)
-  deltaGrams        BigInt   @map("delta_grams")
-  balanceAfterGrams BigInt   @map("balance_after_grams")
-  referenceType     String   @map("reference_type") @db.VarChar(48)
-  referenceId       String   @map("reference_id") @db.Uuid
-  actorUserId       String   @map("actor_user_id") @db.Uuid
-  notes             String?
-  occurredAt        DateTime @default(dbgenerated("timezone('UTC', now())")) @map("occurred_at") @db.Timestamptz(6)
-
-  inventory WarehouseInventory @relation(fields: [inventoryId], references: [id], onDelete: Restrict)
-
-  @@map("warehouse_inventory_movements")
-}
-
-model WarehouseStockAllocation {
-  id                 String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
-  inventoryId        String   @map("inventory_id") @db.Uuid
-  allocationPurpose  String   @map("allocation_purpose") @db.VarChar(32)
-  allocatedGrams     BigInt   @map("allocated_grams")
-  consumedGrams      BigInt   @default(0) @map("consumed_grams")
-  authorisationRef   String   @map("authorisation_ref") @db.VarChar(100)
-  authorisedByUserId String   @map("authorised_by_user_id") @db.Uuid
-  status             String   @default("ACTIVE") @db.VarChar(24)
-  allocatedAt        DateTime @default(dbgenerated("timezone('UTC', now())")) @map("allocated_at") @db.Timestamptz(6)
-
-  inventory          WarehouseInventory            @relation(fields: [inventoryId], references: [id], onDelete: Restrict)
-  reservations       WarehouseStockReservation[]
-  dispatches         WarehouseDispatch[]
-  listingAllocations MarketplaceListingAllocation[]
-
-  @@map("warehouse_stock_allocations")
-}
-
-model WarehouseStockReservation {
-  id              String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
-  idempotencyKey  String   @unique @map("idempotency_key") @db.VarChar(128)
-  inventoryId     String   @map("inventory_id") @db.Uuid
-  allocationId    String   @map("allocation_id") @db.Uuid
-  reservedGrams   BigInt   @map("reserved_grams")
-  orderRefId      String?  @map("order_ref_id") @db.Uuid
-  expiresAt       DateTime @map("expires_at") @db.Timestamptz(6)
-  status          String   @default("HELD") @db.VarChar(24)
-  createdByUserId String   @map("created_by_user_id") @db.Uuid
-  createdAt       DateTime @default(dbgenerated("timezone('UTC', now())")) @map("created_at") @db.Timestamptz(6)
-  updatedAt       DateTime @default(dbgenerated("timezone('UTC', now())")) @updatedAt @map("updated_at") @db.Timestamptz(6)
-
-  inventory  WarehouseInventory       @relation(fields: [inventoryId], references: [id], onDelete: Restrict)
-  allocation WarehouseStockAllocation @relation(fields: [allocationId], references: [id], onDelete: Restrict)
-  orderItems MarketplaceOrderItem[]
-
-  @@map("warehouse_stock_reservations")
-}
-
-model WarehouseStockAdjustment {
-  id                String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
-  inventoryId       String    @map("inventory_id") @db.Uuid
-  adjustmentGrams   BigInt    @map("adjustment_grams")
-  reason            String
-  requestedByUserId String    @map("requested_by_user_id") @db.Uuid
-  approvedByUserId  String?   @map("approved_by_user_id") @db.Uuid
-  status            String    @default("PENDING_APPROVAL") @db.VarChar(24)
-  requestedAt       DateTime  @default(dbgenerated("timezone('UTC', now())")) @map("requested_at") @db.Timestamptz(6)
-  decidedAt         DateTime? @map("decided_at") @db.Timestamptz(6)
-
-  inventory WarehouseInventory @relation(fields: [inventoryId], references: [id], onDelete: Restrict)
-
-  @@map("warehouse_stock_adjustments")
-}
-
-model WarehouseDispatch {
-  id                String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
-  dispatchCode      String   @unique @map("dispatch_code") @db.VarChar(32)
-  warehouseId       String   @map("warehouse_id") @db.Uuid
-  shipmentId        String?  @map("shipment_id") @db.Uuid
-  allocationId      String   @map("allocation_id") @db.Uuid
-  dispatchedGrams   BigInt   @map("dispatched_grams")
-  dispatchedByUserId String  @map("dispatched_by_user_id") @db.Uuid
-  dispatchedAt      DateTime @default(dbgenerated("timezone('UTC', now())")) @map("dispatched_at") @db.Timestamptz(6)
-
-  warehouse  GeoWarehouse             @relation(fields: [warehouseId], references: [id], onDelete: Restrict)
-  shipment   LogisticsShipment?       @relation(fields: [shipmentId], references: [id], onDelete: SetNull)
-  allocation WarehouseStockAllocation @relation(fields: [allocationId], references: [id], onDelete: Restrict)
-
-  @@map("warehouse_dispatches")
-}
-
-model WarehouseStockReconciliation {
-  id               String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
-  warehouseId      String   @map("warehouse_id") @db.Uuid
-  inventoryId      String   @map("inventory_id") @db.Uuid
-  bookGrams        BigInt   @map("book_grams")
-  physicalGrams    BigInt   @map("physical_grams")
-  varianceGrams    BigInt   @map("variance_grams")
-  verifiedByUserId String   @map("verified_by_user_id") @db.Uuid
-  notes            String?
-  status           String   @default("VERIFIED") @db.VarChar(24)
-  reconciledAt     DateTime @default(dbgenerated("timezone('UTC', now())")) @map("reconciled_at") @db.Timestamptz(6)
-
-  warehouse GeoWarehouse       @relation(fields: [warehouseId], references: [id], onDelete: Restrict)
-  inventory WarehouseInventory @relation(fields: [inventoryId], references: [id], onDelete: Restrict)
-
-  @@map("warehouse_stock_reconciliations")
-}
-
-// ==============================================================================
-// 6. FINANCE, AUDIT & GRIEVANCE (finance_, audit_, grievance_)
-// ==============================================================================
-
-model FinanceProcurementProgramme {
-  id                   String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
-  programmeCode        String    @unique @map("programme_code") @db.VarChar(40)
-  name                 String    @db.VarChar(200)
-  sponsoringAgency     String    @map("sponsoring_agency") @db.VarChar(200)
-  isOfficialGovtScheme Boolean   @default(true) @map("is_official_govt_scheme")
-  effectiveFrom        DateTime  @map("effective_from") @db.Date
-  effectiveTo          DateTime? @map("effective_to") @db.Date
-  status               String    @default("ACTIVE") @db.VarChar(20)
-  createdByUserId      String?   @map("created_by_user_id") @db.Uuid
-  createdAt            DateTime  @default(dbgenerated("timezone('UTC', now())")) @map("created_at") @db.Timestamptz(6)
-  updatedAt            DateTime  @default(dbgenerated("timezone('UTC', now())")) @updatedAt @map("updated_at") @db.Timestamptz(6)
-
-  prices       FinanceProcurementPrice[]
-  entitlements FinanceCollectorEntitlement[]
-
-  @@map("finance_procurement_programmes")
-}
-
-model FinanceProcurementPrice {
-  id                    String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
-  programmeId           String    @map("programme_id") @db.Uuid
-  productId             String    @map("product_id") @db.Uuid
-  pricePaisePerKg       BigInt    @map("price_paise_per_kg")
-  sourceNotificationRef String    @map("source_notification_ref") @db.VarChar(150)
-  isOfficialVerified    Boolean   @default(false) @map("is_official_verified")
-  effectiveFrom         DateTime  @map("effective_from") @db.Timestamptz(6)
-  effectiveTo           DateTime? @map("effective_to") @db.Timestamptz(6)
-  approvedByUserId      String    @map("approved_by_user_id") @db.Uuid
-  createdAt             DateTime  @default(dbgenerated("timezone('UTC', now())")) @map("created_at") @db.Timestamptz(6)
-
-  programme    FinanceProcurementProgramme   @relation(fields: [programmeId], references: [id], onDelete: Restrict)
-  product      ProduceProduct                @relation(fields: [productId], references: [id], onDelete: Restrict)
-  entitlements FinanceCollectorEntitlement[]
-
-  @@map("finance_procurement_prices")
-}
-
-model FinanceCollectorEntitlement {
-  id                       String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
-  entitlementCode          String   @unique @map("entitlement_code") @db.VarChar(32)
-  idempotencyKey           String   @unique @map("idempotency_key") @db.VarChar(128)
-  collectorId              String   @map("collector_id") @db.Uuid
-  collectionItemId         String   @unique @map("collection_item_id") @db.Uuid
-  weighmentId              String   @map("weighment_id") @db.Uuid
-  programmeId              String   @map("programme_id") @db.Uuid
-  priceId                  String   @map("price_id") @db.Uuid
-  acceptedNetGrams         BigInt   @map("accepted_net_grams")
-  ratePaisePerKg           BigInt   @map("rate_paise_per_kg")
-  grossEntitlementPaise    BigInt   @map("gross_entitlement_paise")
-  commissionDeductionPaise BigInt   @default(0) @map("commission_deduction_paise")
-  netEntitlementPaise      BigInt   @map("net_entitlement_paise")
-  eligibilityStatus        String   @map("eligibility_status") @db.VarChar(32)
-  paymentStatus            String   @default("UNPAID") @map("payment_status") @db.VarChar(24)
-  calculatedByUserId       String   @map("calculated_by_user_id") @db.Uuid
-  calculatedAt             DateTime @default(dbgenerated("timezone('UTC', now())")) @map("calculated_at") @db.Timestamptz(6)
-  updatedAt                DateTime @default(dbgenerated("timezone('UTC', now())")) @updatedAt @map("updated_at") @db.Timestamptz(6)
-
-  collector      CommunityCollector          @relation(fields: [collectorId], references: [id], onDelete: Restrict)
-  collectionItem ProduceCollectionItem       @relation(fields: [collectionItemId], references: [id], onDelete: Restrict)
-  weighment      ProduceWeighmentRecord      @relation(fields: [weighmentId], references: [id], onDelete: Restrict)
-  programme      FinanceProcurementProgramme @relation(fields: [programmeId], references: [id], onDelete: Restrict)
-  price          FinanceProcurementPrice     @relation(fields: [priceId], references: [id], onDelete: Restrict)
-  adjustments    FinanceEntitlementAdjustment[]
-  payoutRequests FinancePayoutRequest[]
-
-  @@map("finance_collector_entitlements")
-}
-
-model FinanceEntitlementAdjustment {
-  id                String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
-  entitlementId     String    @map("entitlement_id") @db.Uuid
-  deltaPaise        BigInt    @map("delta_paise")
-  reason            String
-  requestedByUserId String    @map("requested_by_user_id") @db.Uuid
-  approvedByUserId  String?   @map("approved_by_user_id") @db.Uuid
-  status            String    @default("PENDING_APPROVAL") @db.VarChar(24)
-  requestedAt       DateTime  @default(dbgenerated("timezone('UTC', now())")) @map("requested_at") @db.Timestamptz(6)
-  decidedAt         DateTime? @map("decided_at") @db.Timestamptz(6)
-
-  entitlement FinanceCollectorEntitlement @relation(fields: [entitlementId], references: [id], onDelete: Restrict)
-
-  @@map("finance_entitlement_adjustments")
-}
-
-model FinancePayoutRequest {
-  id                    String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
-  payoutCode            String   @unique @map("payout_code") @db.VarChar(32)
-  idempotencyKey        String   @unique @map("idempotency_key") @db.VarChar(128)
-  entitlementId         String   @map("entitlement_id") @db.Uuid
-  collectorId           String   @map("collector_id") @db.Uuid
-  payoutMethod          String   @map("payout_method") @db.VarChar(32)
-  authorisedPayeeUserId String?  @map("authorised_payee_user_id") @db.Uuid
-  officialAltAuthRef    String?  @map("official_alt_auth_ref") @db.VarChar(120)
-  amountPaise           BigInt   @map("amount_paise")
-  initiatedByUserId     String   @map("initiated_by_user_id") @db.Uuid
-  status                String   @default("INITIATED") @db.VarChar(24)
-  initiatedAt           DateTime @default(dbgenerated("timezone('UTC', now())")) @map("initiated_at") @db.Timestamptz(6)
-  updatedAt             DateTime @default(dbgenerated("timezone('UTC', now())")) @updatedAt @map("updated_at") @db.Timestamptz(6)
-
-  entitlement    FinanceCollectorEntitlement @relation(fields: [entitlementId], references: [id], onDelete: Restrict)
-  collector      CommunityCollector          @relation(fields: [collectorId], references: [id], onDelete: Restrict)
-  approvals      FinancePayoutApproval[]
-  paymentRecords FinancePaymentRecord[]
-
-  @@map("finance_payout_requests")
-}
-
-model FinancePayoutApproval {
-  id              String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
-  payoutRequestId String   @map("payout_request_id") @db.Uuid
-  approverUserId  String   @map("approver_user_id") @db.Uuid
-  decision        String   @db.VarChar(20)
-  remarks         String?
-  decidedAt       DateTime @default(dbgenerated("timezone('UTC', now())")) @map("decided_at") @db.Timestamptz(6)
-
-  payoutRequest FinancePayoutRequest @relation(fields: [payoutRequestId], references: [id], onDelete: Restrict)
-
-  @@map("finance_payout_approvals")
-}
-
-model FinancePaymentRecord {
-  id                String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
-  paymentRef        String    @unique @map("payment_ref") @db.VarChar(40)
-  idempotencyKey    String    @unique @map("idempotency_key") @db.VarChar(128)
-  payoutRequestId   String    @map("payout_request_id") @db.Uuid
-  amountPaise       BigInt    @map("amount_paise")
-  paymentRail       String    @map("payment_rail") @db.VarChar(32)
-  externalUtrRef    String?   @map("external_utr_ref") @db.VarChar(120)
-  status            String    @default("INITIATED") @db.VarChar(24)
-  confirmedByUserId String?   @map("confirmed_by_user_id") @db.Uuid
-  confirmedAt       DateTime? @map("confirmed_at") @db.Timestamptz(6)
-  createdAt         DateTime  @default(dbgenerated("timezone('UTC', now())")) @map("created_at") @db.Timestamptz(6)
-  updatedAt         DateTime  @default(dbgenerated("timezone('UTC', now())")) @updatedAt @map("updated_at") @db.Timestamptz(6)
-
-  payoutRequest FinancePayoutRequest     @relation(fields: [payoutRequestId], references: [id], onDelete: Restrict)
-  evidence      FinancePaymentEvidence[]
-
-  @@map("finance_payment_records")
-}
-
-model FinancePaymentEvidence {
-  id                String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
-  paymentRecordId   String   @map("payment_record_id") @db.Uuid
-  evidenceType      String   @map("evidence_type") @db.VarChar(32)
-  storageBucket     String   @map("storage_bucket") @db.VarChar(120)
-  storageObjectPath String   @map("storage_object_path")
-  mimeType          String   @map("mime_type") @db.VarChar(100)
-  fileSizeBytes     BigInt   @map("file_size_bytes")
-  sha256Hash        String   @map("sha256_hash") @db.Char(64)
-  uploadedByUserId  String   @map("uploaded_by_user_id") @db.Uuid
-  capturedAt        DateTime @default(dbgenerated("timezone('UTC', now())")) @map("captured_at") @db.Timestamptz(6)
-
-  paymentRecord FinancePaymentRecord @relation(fields: [paymentRecordId], references: [id], onDelete: Cascade)
-
-  @@map("finance_payment_evidence")
-}
-
-model FinanceLedgerAccount {
-  id          String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
-  accountCode String   @unique @map("account_code") @db.VarChar(32)
-  accountName String   @map("account_name") @db.VarChar(150)
-  accountType String   @map("account_type") @db.VarChar(20)
-  isActive    Boolean  @default(true) @map("is_active")
-  createdAt   DateTime @default(dbgenerated("timezone('UTC', now())")) @map("created_at") @db.Timestamptz(6)
-
-  entries FinanceLedgerEntry[]
-
-  @@map("finance_ledger_accounts")
-}
-
-model FinanceLedgerEntry {
-  id                 String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
-  idempotencyKey     String   @unique @map("idempotency_key") @db.VarChar(128)
-  transactionGroupId String   @map("transaction_group_id") @db.Uuid
-  accountId          String   @map("account_id") @db.Uuid
-  entrySide          String   @map("entry_side") @db.VarChar(8)
-  amountPaise        BigInt   @map("amount_paise")
-  referenceType      String   @map("reference_type") @db.VarChar(48)
-  referenceId        String   @map("reference_id") @db.Uuid
-  narration          String
-  createdByUserId    String   @map("created_by_user_id") @db.Uuid
-  postedAt           DateTime @default(dbgenerated("timezone('UTC', now())")) @map("posted_at") @db.Timestamptz(6)
-
-  account FinanceLedgerAccount @relation(fields: [accountId], references: [id], onDelete: Restrict)
-
-  @@map("finance_ledger_entries")
-}
-
-model FinanceReconciliation {
-  id                 String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
-  reconciliationCode String   @unique @map("reconciliation_code") @db.VarChar(32)
-  domain             String   @db.VarChar(32)
-  referenceId        String   @map("reference_id") @db.Uuid
-  expectedPaise      BigInt   @map("expected_paise")
-  actualPaise        BigInt   @map("actual_paise")
-  status             String   @default("PENDING") @db.VarChar(24)
-  reconciledByUserId String   @map("reconciled_by_user_id") @db.Uuid
-  approvedByUserId   String?  @map("approved_by_user_id") @db.Uuid
-  notes              String?
-  reconciledAt       DateTime @default(dbgenerated("timezone('UTC', now())")) @map("reconciled_at") @db.Timestamptz(6)
-
-  @@map("finance_reconciliations")
-}
-
-model FinanceRefundCorrectionRecord {
-  id                String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
-  idempotencyKey    String    @unique @map("idempotency_key") @db.VarChar(128)
-  sourceType        String    @map("source_type") @db.VarChar(40)
-  sourceId          String    @map("source_id") @db.Uuid
-  amountPaise       BigInt    @map("amount_paise")
-  reason            String
-  requestedByUserId String    @map("requested_by_user_id") @db.Uuid
-  approvedByUserId  String?   @map("approved_by_user_id") @db.Uuid
-  status            String    @default("PENDING_APPROVAL") @db.VarChar(24)
-  createdAt         DateTime  @default(dbgenerated("timezone('UTC', now())")) @map("created_at") @db.Timestamptz(6)
-  decidedAt         DateTime? @map("decided_at") @db.Timestamptz(6)
-
-  @@map("finance_refund_correction_records")
-}
-
-model AuditLog {
-  id                String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
-  actorUserId       String   @map("actor_user_id") @db.Uuid
-  actorRoleCode     String   @map("actor_role_code") @db.VarChar(64)
-  portalCode        String   @map("portal_code") @db.VarChar(40)
-  actionType        String   @map("action_type") @db.VarChar(64)
-  entityType        String   @map("entity_type") @db.VarChar(64)
-  entityId          String?  @map("entity_id") @db.Uuid
-  previousStateJson Json?    @map("previous_state_json")
-  newStateJson      Json?    @map("new_state_json")
-  previousHash      String?  @map("previous_hash") @db.Char(64)
-  eventHash         String   @map("event_hash") @db.Char(64)
-  occurredAt        DateTime @default(dbgenerated("timezone('UTC', now())")) @map("occurred_at") @db.Timestamptz(6)
-
-  @@map("audit_logs")
-}
-
-model AuditAiReport {
-  id                       String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
-  reportCode               String   @unique @map("report_code") @db.VarChar(32)
-  generatedByServiceUserId String   @map("generated_by_service_user_id") @db.Uuid
-  scopeType                String   @map("scope_type") @db.VarChar(32)
-  periodStart              DateTime @map("period_start") @db.Timestamptz(6)
-  periodEnd                DateTime @map("period_end") @db.Timestamptz(6)
-  findingsCount            Int      @default(0) @map("findings_count")
-  summaryNotes             String?  @map("summary_notes")
-  createdAt                DateTime @default(dbgenerated("timezone('UTC', now())")) @map("created_at") @db.Timestamptz(6)
-
-  findings AuditAiFinding[]
-
-  @@map("audit_ai_reports")
-}
-
-model AuditAiFinding {
-  id                       String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
-  findingCode              String   @unique @map("finding_code") @db.VarChar(32)
-  reportId                 String   @map("report_id") @db.Uuid
-  generatedByServiceUserId String   @map("generated_by_service_user_id") @db.Uuid
-  anomalyCategory          String   @map("anomaly_category") @db.VarChar(48)
-  severity                 String   @db.VarChar(16)
-  sourceEntityType         String   @map("source_entity_type") @db.VarChar(64)
-  sourceEntityId           String   @map("source_entity_id") @db.Uuid
-  reasonSummary            String   @map("reason_summary")
-  confidenceBps            Int      @map("confidence_bps")
-  status                   String   @default("OPEN_FOR_HUMAN_REVIEW") @db.VarChar(32)
-  createdAt                DateTime @default(dbgenerated("timezone('UTC', now())")) @map("created_at") @db.Timestamptz(6)
-  updatedAt                DateTime @default(dbgenerated("timezone('UTC', now())")) @updatedAt @map("updated_at") @db.Timestamptz(6)
-
-  report            AuditAiReport            @relation(fields: [reportId], references: [id], onDelete: Restrict)
-  evidence          AuditAiFindingEvidence[]
-  verificationTasks AuditVerificationTask[]
-
-  @@map("audit_ai_findings")
-}
-
-model AuditAiFindingEvidence {
-  id                 String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
-  findingId          String   @map("finding_id") @db.Uuid
-  evidenceKind       String   @map("evidence_kind") @db.VarChar(48)
-  sourceTable        String   @map("source_table") @db.VarChar(64)
-  sourceRecordId     String   @map("source_record_id") @db.Uuid
-  metricSnapshotJson Json     @default("{}") @map("metric_snapshot_json")
-  createdAt          DateTime @default(dbgenerated("timezone('UTC', now())")) @map("created_at") @db.Timestamptz(6)
-
-  finding AuditAiFinding @relation(fields: [findingId], references: [id], onDelete: Cascade)
-
-  @@map("audit_ai_finding_evidence")
-}
-
-model AuditVerificationTask {
-  id               String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
-  findingId        String?   @map("finding_id") @db.Uuid
-  assignedToUserId String    @map("assigned_to_user_id") @db.Uuid
-  assignedByUserId String    @map("assigned_by_user_id") @db.Uuid
-  taskType         String    @map("task_type") @db.VarChar(40)
-  priority         String    @default("MEDIUM") @db.VarChar(16)
-  dueAt            DateTime? @map("due_at") @db.Timestamptz(6)
-  status           String    @default("ASSIGNED") @db.VarChar(24)
-  createdAt        DateTime  @default(dbgenerated("timezone('UTC', now())")) @map("created_at") @db.Timestamptz(6)
-  updatedAt        DateTime  @default(dbgenerated("timezone('UTC', now())")) @updatedAt @map("updated_at") @db.Timestamptz(6)
-
-  finding            AuditAiFinding?          @relation(fields: [findingId], references: [id], onDelete: SetNull)
-  decision           AuditVerificationDecision?
-  correctionRequests AuditCorrectionRequest[]
-
-  @@map("audit_verification_tasks")
-}
-
-model AuditVerificationDecision {
-  id              String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
-  taskId          String   @unique @map("task_id") @db.Uuid
-  decidedByUserId String   @map("decided_by_user_id") @db.Uuid
-  outcome         String   @db.VarChar(32)
-  rationale       String
-  decidedAt       DateTime @default(dbgenerated("timezone('UTC', now())")) @map("decided_at") @db.Timestamptz(6)
-
-  task AuditVerificationTask @relation(fields: [taskId], references: [id], onDelete: Restrict)
-
-  @@map("audit_verification_decisions")
-}
-
-model AuditCorrectionRequest {
-  id                 String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
-  verificationTaskId String?  @map("verification_task_id") @db.Uuid
-  targetTable        String   @map("target_table") @db.VarChar(64)
-  targetRecordId     String   @map("target_record_id") @db.Uuid
-  fieldName          String   @map("field_name") @db.VarChar(64)
-  originalValueJson  Json     @map("original_value_json")
-  proposedValueJson  Json     @map("proposed_value_json")
-  reason             String
-  requestedByUserId  String   @map("requested_by_user_id") @db.Uuid
-  status             String   @default("PENDING_APPROVAL") @db.VarChar(24)
-  createdAt          DateTime @default(dbgenerated("timezone('UTC', now())")) @map("created_at") @db.Timestamptz(6)
-
-  verificationTask AuditVerificationTask?   @relation(fields: [verificationTaskId], references: [id], onDelete: SetNull)
-  approval         AuditCorrectionApproval?
-
-  @@map("audit_correction_requests")
-}
-
-model AuditCorrectionApproval {
-  id                  String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
-  correctionRequestId String   @unique @map("correction_request_id") @db.Uuid
-  approvedByUserId    String   @map("approved_by_user_id") @db.Uuid
-  decision            String   @db.VarChar(20)
-  remarks             String
-  decidedAt           DateTime @default(dbgenerated("timezone('UTC', now())")) @map("decided_at") @db.Timestamptz(6)
-
-  correctionRequest AuditCorrectionRequest @relation(fields: [correctionRequestId], references: [id], onDelete: Restrict)
-
-  @@map("audit_correction_approvals")
-}
-
-model GrievanceCategory {
-  id           String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
-  categoryCode String   @unique @map("category_code") @db.VarChar(32)
-  name         String   @db.VarChar(150)
-  slaHours     Int      @default(72) @map("sla_hours")
-  isActive     Boolean  @default(true) @map("is_active")
-  createdAt    DateTime @default(dbgenerated("timezone('UTC', now())")) @map("created_at") @db.Timestamptz(6)
-
-  cases GrievanceCase[]
-
-  @@map("grievance_categories")
-}
-
-model GrievanceCase {
-  id                String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
-  grievanceCode     String   @unique @map("grievance_code") @db.VarChar(32)
-  categoryId        String   @map("category_id") @db.Uuid
-  submittedByUserId String?  @map("submitted_by_user_id") @db.Uuid
-  collectorId       String?  @map("collector_id") @db.Uuid
-  districtId        String?  @map("district_id") @db.Uuid
-  againstUserId     String?  @map("against_user_id") @db.Uuid
-  subjectEntityType String?  @map("subject_entity_type") @db.VarChar(64)
-  subjectEntityId   String?  @map("subject_entity_id") @db.Uuid
-  isConfidential    Boolean  @default(true) @map("is_confidential")
-  summary           String
-  status            String   @default("SUBMITTED") @db.VarChar(24)
-  submittedAt       DateTime @default(dbgenerated("timezone('UTC', now())")) @map("submitted_at") @db.Timestamptz(6)
-  updatedAt         DateTime @default(dbgenerated("timezone('UTC', now())")) @updatedAt @map("updated_at") @db.Timestamptz(6)
-
-  category      GrievanceCategory       @relation(fields: [categoryId], references: [id], onDelete: Restrict)
-  collector     CommunityCollector?     @relation(fields: [collectorId], references: [id], onDelete: SetNull)
-  district      GeoDistrict?            @relation(fields: [districtId], references: [id], onDelete: SetNull)
-  evidence      GrievanceEvidence[]
-  assignments   GrievanceAssignment[]
-  verifications GrievanceVerification[]
-  resolutions   GrievanceResolution[]
-  appeals       GrievanceAppeal[]
-
-  @@map("grievance_cases")
-}
-
-model GrievanceEvidence {
-  id                String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
-  grievanceId       String   @map("grievance_id") @db.Uuid
-  evidenceType      String   @map("evidence_type") @db.VarChar(32)
-  storageBucket     String   @map("storage_bucket") @db.VarChar(120)
-  storageObjectPath String   @map("storage_object_path")
-  mimeType          String   @map("mime_type") @db.VarChar(100)
-  fileSizeBytes     BigInt   @map("file_size_bytes")
-  sha256Hash        String   @map("sha256_hash") @db.Char(64)
-  uploadedByUserId  String?  @map("uploaded_by_user_id") @db.Uuid
-  uploadedAt        DateTime @default(dbgenerated("timezone('UTC', now())")) @map("uploaded_at") @db.Timestamptz(6)
-
-  grievance GrievanceCase @relation(fields: [grievanceId], references: [id], onDelete: Cascade)
-
-  @@map("grievance_evidence")
-}
-
-model GrievanceAssignment {
-  id               String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
-  grievanceId      String   @map("grievance_id") @db.Uuid
-  officerUserId    String   @map("officer_user_id") @db.Uuid
-  assignedByUserId String   @map("assigned_by_user_id") @db.Uuid
-  isActive         Boolean  @default(true) @map("is_active")
-  assignedAt       DateTime @default(dbgenerated("timezone('UTC', now())")) @map("assigned_at") @db.Timestamptz(6)
-
-  grievance GrievanceCase @relation(fields: [grievanceId], references: [id], onDelete: Cascade)
-
-  @@map("grievance_assignments")
-}
-
-model GrievanceVerification {
-  id                 String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
-  grievanceId        String   @map("grievance_id") @db.Uuid
-  officerUserId      String   @map("officer_user_id") @db.Uuid
-  investigationNotes String   @map("investigation_notes")
-  verifiedFactsJson  Json     @default("{}") @map("verified_facts_json")
-  recordedAt         DateTime @default(dbgenerated("timezone('UTC', now())")) @map("recorded_at") @db.Timestamptz(6)
-
-  grievance GrievanceCase @relation(fields: [grievanceId], references: [id], onDelete: Cascade)
-
-  @@map("grievance_verifications")
-}
-
-model GrievanceResolution {
-  id                String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
-  grievanceId       String   @map("grievance_id") @db.Uuid
-  resolvedByUserId  String   @map("resolved_by_user_id") @db.Uuid
-  resolutionType    String   @map("resolution_type") @db.VarChar(32)
-  resolutionSummary String   @map("resolution_summary")
-  remedialActionRef String?  @map("remedial_action_ref") @db.VarChar(120)
-  resolvedAt        DateTime @default(dbgenerated("timezone('UTC', now())")) @map("resolved_at") @db.Timestamptz(6)
-
-  grievance GrievanceCase     @relation(fields: [grievanceId], references: [id], onDelete: Restrict)
-  appeals   GrievanceAppeal[]
-
-  @@map("grievance_resolutions")
-}
-
-model GrievanceAppeal {
-  id               String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
-  grievanceId      String    @map("grievance_id") @db.Uuid
-  resolutionId     String    @map("resolution_id") @db.Uuid
-  appealedByUserId String    @map("appealed_by_user_id") @db.Uuid
-  appealReason     String    @map("appeal_reason")
-  reviewedByUserId String?   @map("reviewed_by_user_id") @db.Uuid
-  outcome          String?   @db.VarChar(32)
-  status           String    @default("SUBMITTED") @db.VarChar(24)
-  appealedAt       DateTime  @default(dbgenerated("timezone('UTC', now())")) @map("appealed_at") @db.Timestamptz(6)
-  decidedAt        DateTime? @map("decided_at") @db.Timestamptz(6)
-
-  grievance  GrievanceCase       @relation(fields: [grievanceId], references: [id], onDelete: Restrict)
-  resolution GrievanceResolution @relation(fields: [resolutionId], references: [id], onDelete: Restrict)
-
-  @@map("grievance_appeals")
-}
-
-// ==============================================================================
-// 7. MARKETPLACE & DASHBOARD (marketplace_, dashboard_)
-// ==============================================================================
-
-model MarketplaceSeller {
-  id                 String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
-  sellerCode         String   @unique @map("seller_code") @db.VarChar(32)
-  organisationId     String   @map("organisation_id") @db.Uuid
-  shgId              String?  @map("shg_id") @db.Uuid
-  ownerUserId        String   @map("owner_user_id") @db.Uuid
-  sellerCategory     String   @map("seller_category") @db.VarChar(32)
-  verificationStatus String   @default("PENDING") @map("verification_status") @db.VarChar(24)
-  isActive           Boolean  @default(true) @map("is_active")
-  createdAt          DateTime @default(dbgenerated("timezone('UTC', now())")) @map("created_at") @db.Timestamptz(6)
-  updatedAt          DateTime @default(dbgenerated("timezone('UTC', now())")) @updatedAt @map("updated_at") @db.Timestamptz(6)
-
-  organisation  GeoOrganisation                 @relation(fields: [organisationId], references: [id], onDelete: Restrict)
-  shg           CommunityShg?                   @relation(fields: [shgId], references: [id], onDelete: SetNull)
-  verifications MarketplaceSellerVerification[]
-  listings      MarketplaceListing[]
-  orders        MarketplaceOrder[]
-  settlements   MarketplaceSettlement[]
-
-  @@map("marketplace_sellers")
-}
-
-model MarketplaceSellerVerification {
-  id               String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
-  sellerId         String   @map("seller_id") @db.Uuid
-  verifiedByUserId String   @map("verified_by_user_id") @db.Uuid
-  decision         String   @db.VarChar(24)
-  notes            String?
-  verifiedAt       DateTime @default(dbgenerated("timezone('UTC', now())")) @map("verified_at") @db.Timestamptz(6)
-
-  seller MarketplaceSeller @relation(fields: [sellerId], references: [id], onDelete: Cascade)
-
-  @@map("marketplace_seller_verifications")
-}
-
-model MarketplaceBuyer {
-  id                 String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
-  buyerCode          String   @unique @map("buyer_code") @db.VarChar(32)
-  userId             String   @unique @map("user_id") @db.Uuid
-  buyerType          String   @map("buyer_type") @db.VarChar(24)
-  businessName       String?  @map("business_name") @db.VarChar(200)
-  gstin              String?  @db.VarChar(20)
-  verificationStatus String   @default("ACTIVE") @map("verification_status") @db.VarChar(24)
-  isActive           Boolean  @default(true) @map("is_active")
-  createdAt          DateTime @default(dbgenerated("timezone('UTC', now())")) @map("created_at") @db.Timestamptz(6)
-  updatedAt          DateTime @default(dbgenerated("timezone('UTC', now())")) @updatedAt @map("updated_at") @db.Timestamptz(6)
-
-  user   IamUser            @relation(fields: [userId], references: [id], onDelete: Restrict)
-  orders MarketplaceOrder[]
-
-  @@map("marketplace_buyers")
-}
-
-model MarketplaceListing {
-  id              String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
-  listingCode     String   @unique @map("listing_code") @db.VarChar(32)
-  sellerId        String   @map("seller_id") @db.Uuid
-  productId       String   @map("product_id") @db.Uuid
-  warehouseId     String   @map("warehouse_id") @db.Uuid
-  title           String   @db.VarChar(200)
-  saleChannel     String   @map("sale_channel") @db.VarChar(40)
-  unitWeightGrams BigInt   @map("unit_weight_grams")
-  unitPricePaise  BigInt   @map("unit_price_paise")
-  minOrderUnits   Int      @default(1) @map("min_order_units")
-  availableUnits  Int      @default(0) @map("available_units")
-  status          String   @default("DRAFT") @db.VarChar(24)
-  createdByUserId String   @map("created_by_user_id") @db.Uuid
-  createdAt       DateTime @default(dbgenerated("timezone('UTC', now())")) @map("created_at") @db.Timestamptz(6)
-  updatedAt       DateTime @default(dbgenerated("timezone('UTC', now())")) @updatedAt @map("updated_at") @db.Timestamptz(6)
-
-  seller      MarketplaceSeller              @relation(fields: [sellerId], references: [id], onDelete: Restrict)
-  product     ProduceProduct                 @relation(fields: [productId], references: [id], onDelete: Restrict)
-  warehouse   GeoWarehouse                   @relation(fields: [warehouseId], references: [id], onDelete: Restrict)
-  allocations MarketplaceListingAllocation[]
-  orderItems  MarketplaceOrderItem[]
-
-  @@map("marketplace_listings")
-}
-
-model MarketplaceListingAllocation {
-  id                String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
-  listingId         String   @map("listing_id") @db.Uuid
-  stockAllocationId String   @map("stock_allocation_id") @db.Uuid
-  allocatedGrams    BigInt   @map("allocated_grams")
-  createdAt         DateTime @default(dbgenerated("timezone('UTC', now())")) @map("created_at") @db.Timestamptz(6)
-
-  listing         MarketplaceListing       @relation(fields: [listingId], references: [id], onDelete: Cascade)
-  stockAllocation WarehouseStockAllocation @relation(fields: [stockAllocationId], references: [id], onDelete: Restrict)
-
-  @@unique([listingId, stockAllocationId], map: "uq_marketplace_listing_alloc")
-  @@map("marketplace_listing_allocations")
-}
-
-model MarketplaceOrder {
-  id             String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
-  orderCode      String   @unique @map("order_code") @db.VarChar(32)
-  idempotencyKey String   @unique @map("idempotency_key") @db.VarChar(128)
-  buyerId        String   @map("buyer_id") @db.Uuid
-  sellerId       String   @map("seller_id") @db.Uuid
-  orderChannel   String   @map("order_channel") @db.VarChar(40)
-  subtotalPaise  BigInt   @map("subtotal_paise")
-  shippingPaise  BigInt   @default(0) @map("shipping_paise")
-  totalPaise     BigInt   @map("total_paise")
-  paymentStatus  String   @default("PENDING") @map("payment_status") @db.VarChar(24)
-  orderStatus    String   @default("PLACED") @map("order_status") @db.VarChar(24)
-  placedAt       DateTime @default(dbgenerated("timezone('UTC', now())")) @map("placed_at") @db.Timestamptz(6)
-  updatedAt      DateTime @default(dbgenerated("timezone('UTC', now())")) @updatedAt @map("updated_at") @db.Timestamptz(6)
-
-  buyer            MarketplaceBuyer             @relation(fields: [buyerId], references: [id], onDelete: Restrict)
-  seller           MarketplaceSeller            @relation(fields: [sellerId], references: [id], onDelete: Restrict)
-  items            MarketplaceOrderItem[]
-  statusEvents     MarketplaceOrderStatusEvent[]
-  commissionRecord MarketplaceCommissionRecord?
-  settlementItem   MarketplaceSettlementItem?
-
-  @@map("marketplace_orders")
-}
-
-model MarketplaceOrderItem {
-  id             String @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
-  orderId        String @map("order_id") @db.Uuid
-  listingId      String @map("listing_id") @db.Uuid
-  reservationId  String @map("reservation_id") @db.Uuid
-  quantityUnits  Int    @map("quantity_units")
-  unitPricePaise BigInt @map("unit_price_paise")
-  lineTotalPaise BigInt @map("line_total_paise")
-
-  order       MarketplaceOrder          @relation(fields: [orderId], references: [id], onDelete: Cascade)
-  listing     MarketplaceListing        @relation(fields: [listingId], references: [id], onDelete: Restrict)
-  reservation WarehouseStockReservation @relation(fields: [reservationId], references: [id], onDelete: Restrict)
-
-  @@map("marketplace_order_items")
-}
-
-model MarketplaceOrderStatusEvent {
-  id          String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
-  orderId     String   @map("order_id") @db.Uuid
-  fromStatus  String?  @map("from_status") @db.VarChar(24)
-  toStatus    String   @map("to_status") @db.VarChar(24)
-  actorUserId String   @map("actor_user_id") @db.Uuid
-  notes       String?
-  occurredAt  DateTime @default(dbgenerated("timezone('UTC', now())")) @map("occurred_at") @db.Timestamptz(6)
-
-  order MarketplaceOrder @relation(fields: [orderId], references: [id], onDelete: Cascade)
-
-  @@map("marketplace_order_status_events")
-}
-
-model MarketplaceCommissionRule {
-  id                    String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
-  ruleCode              String    @unique @map("rule_code") @db.VarChar(48)
-  tierType              String    @map("tier_type") @db.VarChar(40)
-  warehouseServiceBps   Int       @map("warehouse_service_bps")
-  marketplaceSellingBps Int       @map("marketplace_selling_bps")
-  effectiveFrom         DateTime  @map("effective_from") @db.Timestamptz(6)
-  effectiveTo           DateTime? @map("effective_to") @db.Timestamptz(6)
-  approvedByUserId      String    @map("approved_by_user_id") @db.Uuid
-  isActive              Boolean   @default(true) @map("is_active")
-  createdAt             DateTime  @default(dbgenerated("timezone('UTC', now())")) @map("created_at") @db.Timestamptz(6)
-
-  records MarketplaceCommissionRecord[]
-
-  @@map("marketplace_commission_rules")
-}
-
-model MarketplaceCommissionRecord {
-  id                     String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
-  orderId                String   @unique @map("order_id") @db.Uuid
-  ruleId                 String   @map("rule_id") @db.Uuid
-  grossOrderPaise        BigInt   @map("gross_order_paise")
-  appliedWarehouseBps    Int      @map("applied_warehouse_bps")
-  appliedSellingBps      Int      @map("applied_selling_bps")
-  warehouseFeePaise      BigInt   @map("warehouse_fee_paise")
-  sellingFeePaise        BigInt   @map("selling_fee_paise")
-  totalCommissionPaise   BigInt   @map("total_commission_paise")
-  netSellerProceedsPaise BigInt   @map("net_seller_proceeds_paise")
-  calculatedAt           DateTime @default(dbgenerated("timezone('UTC', now())")) @map("calculated_at") @db.Timestamptz(6)
-
-  order           MarketplaceOrder           @relation(fields: [orderId], references: [id], onDelete: Restrict)
-  rule            MarketplaceCommissionRule  @relation(fields: [ruleId], references: [id], onDelete: Restrict)
-  settlementItems MarketplaceSettlementItem[]
-
-  @@map("marketplace_commission_records")
-}
-
-model MarketplaceSettlement {
-  id                String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
-  settlementCode    String    @unique @map("settlement_code") @db.VarChar(32)
-  idempotencyKey    String    @unique @map("idempotency_key") @db.VarChar(128)
-  sellerId          String    @map("seller_id") @db.Uuid
-  grossPaise        BigInt    @map("gross_paise")
-  commissionPaise   BigInt    @map("commission_paise")
-  netPayablePaise   BigInt    @map("net_payable_paise")
-  initiatedByUserId String    @map("initiated_by_user_id") @db.Uuid
-  approvedByUserId  String?   @map("approved_by_user_id") @db.Uuid
-  status            String    @default("PENDING_APPROVAL") @db.VarChar(24)
-  initiatedAt       DateTime  @default(dbgenerated("timezone('UTC', now())")) @map("initiated_at") @db.Timestamptz(6)
-  paidAt            DateTime? @map("paid_at") @db.Timestamptz(6)
-
-  seller MarketplaceSeller           @relation(fields: [sellerId], references: [id], onDelete: Restrict)
-  items  MarketplaceSettlementItem[]
-
-  @@map("marketplace_settlements")
-}
-
-model MarketplaceSettlementItem {
-  id                 String @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
-  settlementId       String @map("settlement_id") @db.Uuid
-  orderId            String @unique @map("order_id") @db.Uuid
-  commissionRecordId String @map("commission_record_id") @db.Uuid
-  netOrderPaise      BigInt @map("net_order_paise")
-
-  settlement       MarketplaceSettlement       @relation(fields: [settlementId], references: [id], onDelete: Cascade)
-  order            MarketplaceOrder            @relation(fields: [orderId], references: [id], onDelete: Restrict)
-  commissionRecord MarketplaceCommissionRecord @relation(fields: [commissionRecordId], references: [id], onDelete: Restrict)
-
-  @@map("marketplace_settlement_items")
-}
-
-model DashboardConfiguration {
-  id          String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
-  portalOrder Int      @unique @map("portal_order")
-  portalCode  String   @unique @map("portal_code") @db.VarChar(40)
-  title       String   @db.VarChar(150)
-  description String?
-  isPublic    Boolean  @default(false) @map("is_public")
-  isActive    Boolean  @default(true) @map("is_active")
-  createdAt   DateTime @default(dbgenerated("timezone('UTC', now())")) @map("created_at") @db.Timestamptz(6)
-  updatedAt   DateTime @default(dbgenerated("timezone('UTC', now())")) @updatedAt @map("updated_at") @db.Timestamptz(6)
-
-  userPreferences DashboardUserPreference[]
-  filterPresets   DashboardFilterPreset[]
-
-  @@map("dashboard_configurations")
-}
-
-model DashboardUserPreference {
-  id                    String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
-  userId                String   @unique @map("user_id") @db.Uuid
-  defaultPortalCode     String?  @map("default_portal_code") @db.VarChar(40)
-  widgetLayoutJson      Json     @default("{}") @map("widget_layout_json")
-  notificationPrefsJson Json     @default("{}") @map("notification_prefs_json")
-  updatedAt             DateTime @default(dbgenerated("timezone('UTC', now())")) @updatedAt @map("updated_at") @db.Timestamptz(6)
-
-  user          IamUser                 @relation(fields: [userId], references: [id], onDelete: Cascade)
-  defaultPortal DashboardConfiguration? @relation(fields: [defaultPortalCode], references: [portalCode], onDelete: SetNull)
-
-  @@map("dashboard_user_preferences")
-}
-
-model DashboardFilterPreset {
-  id         String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
-  userId     String   @map("user_id") @db.Uuid
-  portalCode String   @map("portal_code") @db.VarChar(40)
-  presetName String   @map("preset_name") @db.VarChar(120)
-  filterJson Json     @default("{}") @map("filter_json")
-  isDefault  Boolean  @default(false) @map("is_default")
-  createdAt  DateTime @default(dbgenerated("timezone('UTC', now())")) @map("created_at") @db.Timestamptz(6)
-
-  user   IamUser                @relation(fields: [userId], references: [id], onDelete: Cascade)
-  portal DashboardConfiguration @relation(fields: [portalCode], references: [portalCode], onDelete: Cascade)
-
-  @@unique([userId, portalCode, presetName], map: "uq_dashboard_user_preset")
-  @@map("dashboard_filter_presets")
-}
-
-model DashboardPublicAggregateSnapshot {
-  id                            String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
-  snapshotCode                  String   @unique @map("snapshot_code") @db.VarChar(32)
-  periodStart                   DateTime @map("period_start") @db.Date
-  periodEnd                     DateTime @map("period_end") @db.Date
-  districtId                    String?  @map("district_id") @db.Uuid
-  productId                     String?  @map("product_id") @db.Uuid
-  kAnonymityThreshold           Int      @default(5) @map("k_anonymity_threshold")
-  distinctCollectorsBucketCount Int      @map("distinct_collectors_bucket_count")
-  totalProduceGrams             BigInt?  @map("total_produce_grams")
-  activeBatchesCount            Int      @default(0) @map("active_batches_count")
-  totalEntitlementsPaise        BigInt?  @map("total_entitlements_paise")
-  totalPaidPaise                BigInt?  @map("total_paid_paise")
-  conservationIndicatorJson     Json     @default("{}") @map("conservation_indicator_json")
-  publishedByUserId             String   @map("published_by_user_id") @db.Uuid
-  publishedAt                   DateTime @default(dbgenerated("timezone('UTC', now())")) @map("published_at") @db.Timestamptz(6)
-
-  district GeoDistrict?    @relation(fields: [districtId], references: [id], onDelete: Restrict)
-  product  ProduceProduct? @relation(fields: [productId], references: [id], onDelete: Restrict)
-
-  @@map("dashboard_public_aggregate_snapshots")
+enum UserRole {
+  COLLECTOR
+  SHG_FACILITATOR
+  COLLECTION_MANAGER
+  WAREHOUSE_MANAGER
+  SUPERVISOR_ADMIN
+}
+
+enum BatchStatus {
+  REQUESTED
+  SAVED_OFFLINE_PENDING_SYNC
+  PENDING_VERIFICATION
+  VERIFIED_SALEABLE
+  QUARANTINED_DISCREPANCY
+}
+
+enum DiscrepancyStatus {
+  OPEN_QUARANTINED
+  JOINT_REVIEW_PENDING
+  RECONCILED
+}
+
+enum PaymentStatus {
+  READY_FOR_DISBURSEMENT
+  PAID_SIMULATED
+  HELD_FOR_REVIEW
+}
+
+// User account with invitation/admin-controlled provisioning (no open registration)
+model User {
+  id           String    @id @default(cuid())
+  username     String    @unique
+  email        String?   @unique
+  passwordHash String
+  fullName     String
+  fullNameOdia String?
+  role         UserRole
+  district     String    @default("Forest District")
+  block        String?
+  village      String?
+  centerId     String?   // Multi-tenant aggregation center ID
+  isActive     Boolean   @default(true)
+  createdAt    DateTime  @default(now())
+  updatedAt    DateTime  @updatedAt
+  sessions     Session[]
+
+  @@index([role])
+  @@index([username])
+}
+
+// Server-side session record for token invalidation / logout
+model Session {
+  id           String   @id @default(cuid())
+  sessionToken String   @unique
+  userId       String
+  user         User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  expiresAt    DateTime
+  createdAt    DateTime @default(now())
+
+  @@index([userId])
+  @@index([sessionToken])
+}
+
+// Configurable, dated rate and loss threshold registry with provenance.
+// Avoids hardcoding illustrative rates or loss thresholds as permanent institutional policy.
+model ProduceRateConfiguration {
+  id                         String    @id @default(cuid())
+  produceName                String    @unique
+  produceOdia                String
+  scientificName             String?
+  ratePerKg                  Float
+  allowableShrinkagePercent  Float     @default(1.5)
+  effectiveFrom              DateTime  @default(now())
+  effectiveTo                DateTime?
+  sourceAuthority            String    // e.g. "COOP MSP Notification (Simulated/Illustrative)"
+  isOfficialVerified         Boolean   @default(false)
+  provenanceNotes            String?
+  createdAt                  DateTime  @default(now())
+  updatedAt                  DateTime  @updatedAt
+  batches                    Batch[]
+}
+
+// Master Batch ledger record
+model Batch {
+  id                      String                     @id // ULID or assigned code e.g. "BS-402"
+  produceConfigId         String?
+  produceConfig           ProduceRateConfiguration?  @relation(fields: [produceConfigId], references: [id], onDelete: SetNull)
+  produceName             String
+  produceOdia             String
+  scientificName          String?
+  district                String
+  block                   String
+  gramPanchayat           String
+  centerName              String
+  shgName                 String
+  facilitatorName         String
+  referenceRatePerKg      Float
+  rateSource              String
+  ratePublishedDate       String
+  seasonalReadinessStatus String
+  pickupRequestId         String
+  status                  BatchStatus                @default(REQUESTED)
+  version                 Int                        @default(1) // Optimistic concurrency check
+  createdAt               DateTime                   @default(now())
+  updatedAt               DateTime                   @updatedAt
+
+  // Authoritative Active Destination Depot (Nullable for REQUESTED and legacy records)
+  destinationDepotId      String?
+  destinationDepot        AggregationLocation?       @relation("BatchActiveDestinationDepot", fields: [destinationDepotId], references: [code], onDelete: SetNull)
+
+  collectors              CollectorContribution[]
+  step1                   Step1FieldVerification?
+  step2                   Step2WarehouseVerification?
+  discrepancyCases        DiscrepancyCase[]
+  auditEvents             AuditEvent[]
+
+  @@index([status])
+  @@index([pickupRequestId])
+  @@index([updatedAt])
+  @@index([destinationDepotId])
+}
+
+// Tribal gatherer contribution breakdown
+model CollectorContribution {
+  id                  String        @id // ULID
+  batchId             String
+  batch               Batch         @relation(fields: [batchId], references: [id], onDelete: Cascade)
+  tribalId            String        // Masked for privacy: OR-MAY-***-1109
+  name                String
+  nameOdia            String
+  gender              String
+  age                 Int
+  village             String
+  villageOdia         String
+  weightKg            Float
+  ratePerKg           Float
+  grossPayout         Float
+  bankName            String
+  accountEnding       String        // Masked to last 4 digits
+  dbtRef              String        // Staged or simulated reference
+  paymentStatus       PaymentStatus @default(READY_FOR_DISBURSEMENT)
+  isSimulated         Boolean       @default(true)
+  collectedDate       String
+  signedByFacilitator String
+  createdAt           DateTime      @default(now())
+  updatedAt           DateTime      @updatedAt
+
+  @@index([batchId])
+}
+
+// Step 1: Collection Center field weighment and vehicle dispatch record
+model Step1FieldVerification {
+  id                      String   @id @default(cuid())
+  batchId                 String   @unique
+  batch                   Batch    @relation(fields: [batchId], references: [id], onDelete: Cascade)
+  grossWeightKg           Float
+  tareWeightKg            Float
+  netAcceptedKg           Float
+  grade                   String
+  sackCount               Int
+  sealTagId               String
+  vehicleNumber           String
+  driverName              String
+  tarpaulinConfirmed      Boolean  @default(true)
+  transitWaybillId        String
+  observedMoisturePercent Float
+  initialDestinationDepotId String?
+  initialDestinationDepot   AggregationLocation? @relation("Step1InitialDestination", fields: [initialDestinationDepotId], references: [code], onDelete: Restrict)
+  verifiedBy              String
+  verifiedByRole          String
+  verifiedAt              DateTime @default(now())
+  localRecordId           String?
+  notes                   String?
+
+  @@index([initialDestinationDepotId])
+}
+
+// Step 2: Baripada Central Depôt warehouse arrival and reweighment record
+model Step2WarehouseVerification {
+  id                      String   @id @default(cuid())
+  batchId                 String   @unique
+  batch                   Batch    @relation(fields: [batchId], references: [id], onDelete: Cascade)
+  arrivalGrossWeightKg    Float
+  arrivalTareWeightKg     Float
+  arrivalNetWeightKg      Float
+  storageZone             String
+  receivingDepotId        String?
+  receivingDepot          AggregationLocation? @relation("Step2ReceivingDepot", fields: [receivingDepotId], references: [code], onDelete: Restrict)
+  shrinkagePercentAllowed Float
+  shrinkageKgAllowed      Float
+  unexplainedVarianceKg   Float
+  discrepancyTriggered    Boolean  @default(false)
+  supervisorCaseId        String?
+  verifiedBy              String
+  verifiedByRole          String
+  verifiedAt              DateTime @default(now())
+  notes                   String?
+
+  @@index([receivingDepotId])
+}
+
+// Quarantined loss case requiring supervisor review
+model DiscrepancyCase {
+  id                    String            @id // e.g. "DISC-402"
+  batchId               String
+  batch                 Batch             @relation(fields: [batchId], references: [id], onDelete: Cascade)
+  dispatchedNetKg       Float
+  arrivalNetKg          Float
+  shrinkageAllowedKg    Float
+  unexplainedVarianceKg Float
+  status                DiscrepancyStatus @default(OPEN_QUARANTINED)
+  currentActionTaken    String
+  assignedSupervisor    String
+  resolutionReason      String?
+  notes                 String
+  createdAt             DateTime          @default(now())
+  resolvedAt            DateTime?
+
+  @@index([batchId])
+  @@index([status])
+}
+
+// Append-only chronological audit log
+model AuditEvent {
+  id               String   @id // ULID
+  timestamp        DateTime @default(now())
+  batchId          String?
+  batch            Batch?   @relation(fields: [batchId], references: [id], onDelete: SetNull)
+  actorId          String
+  actorName        String
+  actorRole        String
+  actionType       String
+  title            String
+  description      String
+  details          String?  // JSON stringified metadata
+  evidencePhotoUrl String?
+  evidenceLabel    String?
+  syncId           String?
+  isSimulated      Boolean  @default(true)
+  previousHash     String?  // Cryptographic chaining foundation
+  eventHash        String?
+
+  @@index([timestamp])
+  @@index([actorId])
+  @@index([actionType])
+}
+
+// Offline sync idempotency record to guarantee zero duplicates during retry
+model SyncIdempotencyRecord {
+  id             String   @id @default(cuid())
+  idempotencyKey String   @unique // Client ULID or act-key
+  localId        String   // Dexie record local_id
+  entityType     String   // pickup_request, collection, dispatch, storage_receipt
+  action         String   // create, update, verify, quarantine
+  actorId        String
+  status         String   // PROCESSED, CONFLICT, REJECTED
+  payloadHash    String?
+  responseJson   String?  // Cached JSON response to return on idempotent retries
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+
+  @@index([idempotencyKey])
+  @@index([localId])
+}
+
+// Expanded 17 Odisha Minor Forest Produce Catalogue (Phase G1)
+model ProductCatalogue {
+  id                         String    @id // e.g. "PROD-MAHUA", "PROD-SAL"
+  slug                       String    @unique // e.g. "mahua", "sal-seeds"
+  nameEnglish                String
+  nameOdia                   String
+  scientificName             String
+  botanicalFamily            String?
+  primaryHarvestSeason       String    // e.g. "March - May"
+  standardPackaging          String    // e.g. "50kg Jute Gunny Bag"
+  typicalTareKgPerBag        Float     @default(1.5)
+  baselineMoistureMaxPercent Float     @default(12.0)
+  allowableShrinkagePercent  Float     @default(1.5)
+  currentBenchmarkRatePerKg  Float
+  rateSource                 String    @default("State MSP Notification (Illustrative Baseline)")
+  isOfficialMsp              Boolean   @default(false)
+  description                String
+  iconSvgKey                 String    // Corresponds to ProductIcons.tsx key
+  createdAt                  DateTime  @default(now())
+  updatedAt                  DateTime  @updatedAt
+
+  @@index([slug])
+}
+
+// Forest District Geographical Hierarchy & Aggregation Center Infrastructure (Phase G3)
+model AggregationLocation {
+  id                  String   @id // e.g. "LOC-KRN-01"
+  code                String   @unique // e.g. "KRN-01"
+  name                String
+  nameOdia            String
+  district            String   @default("Forest District")
+  block               String   // Karanjia, Jashipur, Rairangpur, Baripada, etc.
+  gramPanchayat       String
+  village             String?
+  locationType        String   // "VILLAGE_COLLECTION_POINT", "BLOCK_AGGREGATION_CENTER", "CENTRAL_DEPOT"
+  latitude            Float
+  longitude           Float
+  storageCapacityKg   Float
+  managerName         String?
+  isActive            Boolean  @default(true)
+  createdAt           DateTime @default(now())
+  updatedAt           DateTime @updatedAt
+
+  // Back-relations for depot isolation and transit tracking
+  activeBatchesDestinedHere Batch[]                      @relation("BatchActiveDestinationDepot")
+  dispatchesTargetedHere    Step1FieldVerification[]     @relation("Step1InitialDestination")
+  receiptsAcceptedHere      Step2WarehouseVerification[] @relation("Step2ReceivingDepot")
+  salesFromDepot            InventorySale[]              @relation("DepotOutwardSales")
+
+  @@index([block])
+  @@index([locationType])
+}
+
+// Tribal Gatherer Grievance & Feedback Tracking (Phase G9)
+model GrievanceRecord {
+  id             String    @id // e.g. "GRV-1029"
+  trackingCode   String    @unique // e.g. "GRV-24-1029"
+  collectorName  String
+  collectorOdia  String?
+  village        String
+  contactPhone   String?
+  category       String    // "PAYMENT_QUERY", "SCALE_INQUIRY", "PRODUCE_GRADING", "GENERAL_FEEDBACK"
+  description    String
+  status         String    @default("SUBMITTED") // "SUBMITTED", "UNDER_REVIEW", "RESOLVED"
+  supervisorNote String?
+  resolvedAt     DateTime?
+  createdAt      DateTime  @default(now())
+  updatedAt      DateTime  @updatedAt
+
+  @@index([status])
+  @@index([trackingCode])
+}
+
+// Multipart Upload & Digital Evidence Attachment Registry (Phase F5 & Pilot Phase C)
+model UploadedAttachment {
+  id               String   @id // ULID
+  originalFilename String
+  storagePath      String   // Public URL or relative local path
+  storageProvider  String   @default("local") // "supabase" or "local"
+  storageKey       String?  // Object key in private bucket (e.g. evidence/batchId/ulid.jpg)
+  bucketName       String?  // e.g. "banasetu-evidence"
+  isPrivate        Boolean  @default(true)
+  mimeType         String
+  fileSizeBytes    Int
+  sha256Hash       String
+  evidenceType     String   // "COLLECTION_PHOTO", "VOICE_NOTE", "SCALE_READOUT", "WAYBILL_SCAN"
+  batchId          String?
+  uploaderId       String
+  createdAt        DateTime @default(now())
+
+  @@index([batchId])
+  @@index([uploaderId])
+  @@index([storageKey])
+}
+
+// Centralized offline/online sync conflict review record (Phase D & F7)
+model SyncConflictRecord {
+  id              String    @id @default(cuid())
+  localId         String    // Dexie record local_id
+  batchCode       String    // e.g. "BS-402"
+  entityType      String    // "collection", "dispatch", "storage_receipt"
+  action          String    // "create", "update", "verify"
+  actorId         String    // Submitting officer ID
+  actorName       String?
+  actorRole       String?
+  clientPayload   String    // JSON stringified client payload
+  serverPayload   String    // JSON stringified conflicting server payload
+  conflictReason  String
+  status          String    @default("OPEN") // "OPEN", "RESOLVED_KEEP_LOCAL", "RESOLVED_KEEP_SERVER", "RESOLVED_MERGED"
+  resolutionNote  String?
+  resolvedBy      String?
+  resolvedAt      DateTime?
+  createdAt       DateTime  @default(now())
+  updatedAt       DateTime  @updatedAt
+
+  @@index([status])
+  @@index([batchCode])
+  @@index([createdAt])
+}
+
+// Outward Warehouse Inventory Sale & Stock Allocation Ledger (Phase F10 & Batch 2)
+model InventorySale {
+  id             String               @id // ULID e.g. "01M5KYG..."
+  saleReference  String               @unique // Institutional sale reference e.g. "SALE-BRP-2025-001"
+  produceName    String
+  quantityKg     Float
+  buyerName      String
+  destination    String?
+  salePricePerKg Float?
+  totalAmount    Float?
+  depotId        String               // Canonical depot code e.g. "BRP-01"
+  depotLocation  AggregationLocation? @relation("DepotOutwardSales", fields: [depotId], references: [code], onDelete: Restrict)
+  actorId        String
+  actorName      String?
+  actorRole      String?
+  idempotencyKey String?
+  notes          String?
+  dispatchedAt   DateTime             @default(now())
+  createdAt      DateTime             @default(now())
+  updatedAt      DateTime             @updatedAt
+
+  @@unique([actorId, idempotencyKey])
+  @@index([depotId])
+  @@index([produceName])
+  @@index([dispatchedAt])
+}
+
+
+
+// ==========================================
+// Phase 2: Institutional Operations & SLAs
+// ==========================================
+
+model Organisation {
+  id                    String                   @id // "ORG-COOP-OR"
+  code                  String                   @unique // "COOP-OR"
+  legalName             String
+  displayName           String
+  orgType               String                   @default("STATE_AGENCY")
+  registrationNumber    String?
+  statutoryOrderRef     String?
+  verificationStatus    String                   @default("PILOT_VERIFIED")
+  verificationNotes     String?
+  isDemonstrationPilot  Boolean                  @default(true)
+  nodalOfficer          String
+  nodalDesignation      String
+  contactEmail          String
+  contactPhone          String
+  officeAddress         String
+  state                 String                   @default("Odisha")
+  districtsJson         String                   @default("[\"Forest District\"]")
+  blocksJson            String                   @default("[\"Karanjia\",\"Baripada\"]")
+  centerIdsJson         String                   @default("[\"CEN-01\"]")
+  depotIdsJson          String                   @default("[\"BRP-01\"]")
+  allowableShrinkage    Float                    @default(1.5)
+  rateAuthorityRef      String                   @default("State MSP Baseline 2024-25")
+  quarantineThresholdDays Int                    @default(3)
+  offlineSyncGraceHours Int                      @default(72)
+  dbtAutoVerification   Boolean                  @default(true)
+  assignedAdminsJson    String                   @default("[\"patnaik.dpo\"]")
+  permissionsJson       String                   @default("[\"INSTITUTIONAL_ADMIN\"]")
+  createdAt             DateTime                 @default(now())
+  updatedAt             DateTime                 @updatedAt
+
+  contracts             InstitutionalServiceContract[]
+  invoices              InstitutionalInvoice[]
+
+  @@index([orgType])
+  @@index([verificationStatus])
+}
+
+model InstitutionalServiceContract {
+  id                    String                   @id // "CTR-2025-001"
+  contractNumber        String                   @unique // "CTR-COOP-2025-01"
+  organisationId        String
+  organisation          Organisation             @relation(fields: [organisationId], references: [id], onDelete: Cascade)
+  scopeOfWork           String
+  commencementDate      DateTime
+  expiryDate            DateTime
+  annualPlatformLicense Float
+  setupOnboardingFee    Float
+  annualSlaMaintenanceFee Float
+  totalContractValue    Float
+  currency              String                   @default("INR")
+  status                String                   @default("ACTIVE")
+  renewalReviewDate     DateTime
+  renewalNoticeSent     Boolean                  @default(false)
+  proposedNextTerm      String?
+  createdAt             DateTime                 @default(now())
+  updatedAt             DateTime                 @updatedAt
+
+  deliverables          InstitutionalDeliverable[]
+  invoices              InstitutionalInvoice[]
+
+  @@index([organisationId])
+  @@index([status])
+}
+
+model InstitutionalDeliverable {
+  id                    String                   @id
+  contractId            String
+  contract              InstitutionalServiceContract @relation(fields: [contractId], references: [id], onDelete: Cascade)
+  code                  String
+  title                 String
+  description           String
+  milestoneDate         DateTime
+  status                String                   @default("IN_PROGRESS")
+  acceptanceCriteria    String
+  completedAt           DateTime?
+
+  @@index([contractId])
+}
+
+model InstitutionalInvoice {
+  id                    String                   @id
+  invoiceNumber         String                   @unique
+  contractId            String
+  contract              InstitutionalServiceContract @relation(fields: [contractId], references: [id], onDelete: Cascade)
+  organisationId        String
+  organisation          Organisation             @relation(fields: [organisationId], references: [id], onDelete: Cascade)
+  milestoneRef          String
+  invoiceDate           DateTime
+  dueDate               DateTime
+  totalFeeAmount        Float
+  paidAmount            Float                    @default(0.0)
+  outstandingAmount     Float
+  status                String                   @default("DRAFT")
+  reconciliationStatus  String                   @default("PENDING_RECONCILIATION")
+  createdAt             DateTime                 @default(now())
+  updatedAt             DateTime                 @updatedAt
+
+  payments              InstitutionalPaymentReference[]
+
+  @@index([contractId])
+  @@index([organisationId])
+  @@index([status])
+}
+
+model InstitutionalPaymentReference {
+  id                    String                   @id
+  invoiceId             String
+  invoice               InstitutionalInvoice     @relation(fields: [invoiceId], references: [id], onDelete: Cascade)
+  treasuryChallanNo     String?
+  bankUtr               String?
+  paymentDate           DateTime
+  amount                Float
+  remitterEntity        String
+  reconciliationTimestamp DateTime               @default(now())
+  notes                 String?
+
+  @@index([invoiceId])
+  @@index([bankUtr])
+  @@index([treasuryChallanNo])
+}
+
+// ==========================================
+// Phase 3: B2B Bulk Trade Platform
+// ==========================================
+
+enum TradeOrgType {
+  MANUFACTURER
+  BULK_BUYER
+  WHOLESALER
+  PROCESSOR
+  PRODUCER_ORGANISATION
+  AUTHORISED_SUPPLIER
+  STATE_AGENCY
+}
+
+enum TradeVerificationStatus {
+  PENDING_VERIFICATION
+  UNDER_REVIEW
+  VERIFIED_ACTIVE
+  REJECTED
+  SUSPENDED
+}
+
+enum RfqLifecycleStatus {
+  SUBMITTED
+  SELLER_REVIEW
+  QUOTED
+  ACCEPTED
+  REJECTED
+  CANCELLED
+  PO_CREATED
+}
+
+enum PurchaseOrderStatus {
+  ISSUED
+  CONFIRMED
+  DISPATCHED
+  DELIVERED
+  CANCELLED
+}
+
+model TradeBusinessProfile {
+  id                    String                   @id // e.g. "BUS-ORG-001"
+  companyName           String
+  tradeName             String?
+  businessType          TradeOrgType             @default(BULK_BUYER)
+  registrationNumber    String                   // CIN / LLPIN / Society Reg
+  gstin                 String?
+  pan                   String
+  fssaiLicense          String?
+  ayushLicense          String?
+  verificationStatus    TradeVerificationStatus  @default(PENDING_VERIFICATION)
+  verificationNotes     String?
+  registeredAddress     String
+  city                  String
+  district              String
+  state                 String
+  pincode               String
+  authorizedContactName String
+  contactEmail          String
+  contactPhone          String
+  bankName              String?
+  bankBranch            String?
+  accountNumberEnding   String?                  // Masked to last 4
+  ifscCode              String?
+  createdAt             DateTime                 @default(now())
+  updatedAt             DateTime                 @updatedAt
+
+  listings              TradeListing[]           @relation("SellerListings")
+  rfqsCreated           TradeRfq[]               @relation("BuyerRfqs")
+  quotationsSubmitted   TradeQuotation[]         @relation("SellerQuotations")
+  purchaseOrdersAsBuyer TradePurchaseOrder[]     @relation("BuyerPurchaseOrders")
+  purchaseOrdersAsSeller TradePurchaseOrder[]    @relation("SellerPurchaseOrders")
+
+  @@index([businessType])
+  @@index([verificationStatus])
+  @@index([gstin])
+  @@index([pan])
+}
+
+model TradeListing {
+  id                         String              @id // e.g. "LIST-MAHUA-2025-01"
+  sellerOrgId                String
+  sellerOrg                  TradeBusinessProfile @relation("SellerListings", fields: [sellerOrgId], references: [id], onDelete: Cascade)
+  produceSlug                String              // e.g. "mahua", "sal-seeds"
+  produceName                String
+  scientificName             String?
+  qualityGrade               String              // e.g. "Grade 1 / Premium", "FAQ"
+  totalLotQuantityKg         Float
+  allocatedQuantityKg        Float               @default(0.0)
+  availableQuantityKg        Float
+  minimumOrderQuantityKg     Float               @default(50.0)
+  indicativePricePerKg       Float
+  depotFacilityId            String              // e.g. "BRP-01"
+  storageBayLocation         String?             // e.g. "Bay 01-B"
+  warehouseBatchRef          String              // Physical warehouse batch e.g. "BS-402", "BS-400"
+  lotSaleAuthorizationRef    String              // Formal DPO release e.g. "AUTH-DPO-2025-001"
+  authorizingOfficer         String              // e.g. "patnaik.dpo"
+  isStatutoryClearanceVerified Boolean           @default(false)
+  availabilityStartDate      DateTime            @default(now())
+  availabilityEndDate        DateTime
+  isActive                   Boolean             @default(true)
+  labReportUrl               String?
+  inspectionCertificateRef   String?
+  packagingDescription       String              @default("50kg Jute Gunny Bag (Double Stitched)")
+  createdAt                  DateTime            @default(now())
+  updatedAt                  DateTime            @updatedAt
+
+  rfqs                       TradeRfq[]
+  quotations                 TradeQuotation[]
+  allocationLocks            TradeAllocationLock[]
+
+  @@index([sellerOrgId])
+  @@index([produceSlug])
+  @@index([depotFacilityId])
+  @@index([isActive])
+}
+
+model TradeRfq {
+  id                    String               @id // e.g. "RFQ-2025-001"
+  rfqNumber             String               @unique // e.g. "RFQ-B2B-2025-001"
+  buyerOrgId            String
+  buyerOrg              TradeBusinessProfile @relation("BuyerRfqs", fields: [buyerOrgId], references: [id], onDelete: Cascade)
+  listingId             String?
+  listing               TradeListing?        @relation(fields: [listingId], references: [id], onDelete: SetNull)
+  produceSlug           String
+  produceName           String
+  requestedGrade        String
+  requestedQuantityKg   Float
+  deliveryLocation      String
+  targetDeliveryDate    DateTime
+  packagingRequirements String?
+  buyerNotes            String?
+  status                RfqLifecycleStatus   @default(SUBMITTED)
+  rejectionReason       String?
+  cancellationReason    String?
+  createdAt             DateTime             @default(now())
+  updatedAt             DateTime             @updatedAt
+
+  quotations            TradeQuotation[]
+  purchaseOrder         TradePurchaseOrder?
+
+  @@index([buyerOrgId])
+  @@index([status])
+  @@index([rfqNumber])
+}
+
+model TradeQuotation {
+  id                    String               @id // e.g. "QUOT-2025-001"
+  quotationNumber       String               @unique // e.g. "QUOT-B2B-2025-001"
+  rfqId                 String
+  rfq                   TradeRfq             @relation(fields: [rfqId], references: [id], onDelete: Cascade)
+  sellerOrgId           String
+  sellerOrg             TradeBusinessProfile @relation("SellerQuotations", fields: [sellerOrgId], references: [id], onDelete: Cascade)
+  listingId             String?
+  listing               TradeListing?        @relation(fields: [listingId], references: [id], onDelete: SetNull)
+  quotedPricePerKg      Float
+  minimumOrderQuantityKg Float
+  quotedTotalAmount     Float
+  deliveryTimelineDays  Int                  @default(7)
+  deliveryTerms         String               @default("Ex-Depot Baripada Central Terminal (BRP-01)")
+  paymentTerms          String               @default("Corporate NEFT / RTGS against Delivery Inspection")
+  validUntil            DateTime
+  sellerRemarks         String?
+  isAccepted            Boolean              @default(false)
+  createdAt             DateTime             @default(now())
+  updatedAt             DateTime             @updatedAt
+
+  allocationLock        TradeAllocationLock?
+  purchaseOrder         TradePurchaseOrder?
+
+  @@index([rfqId])
+  @@index([sellerOrgId])
+  @@index([quotationNumber])
+}
+
+model TradeAllocationLock {
+  id                    String               @id // e.g. "LOCK-001"
+  listingId             String
+  listing               TradeListing         @relation(fields: [listingId], references: [id], onDelete: Cascade)
+  quotationId           String?              @unique
+  quotation             TradeQuotation?      @relation(fields: [quotationId], references: [id], onDelete: SetNull)
+  reservedQuantityKg    Float
+  lockExpiresAt         DateTime
+  isCommitted           Boolean              @default(false)
+  isReleased            Boolean              @default(false)
+  createdAt             DateTime             @default(now())
+
+  @@index([listingId])
+  @@index([lockExpiresAt])
+}
+
+model TradePurchaseOrder {
+  id                    String               @id // e.g. "PO-2025-001"
+  poNumber              String               @unique // e.g. "PO-B2B-2025-001"
+  buyerOrgId            String
+  buyerOrg              TradeBusinessProfile @relation("BuyerPurchaseOrders", fields: [buyerOrgId], references: [id], onDelete: Restrict)
+  sellerOrgId           String
+  sellerOrg             TradeBusinessProfile @relation("SellerPurchaseOrders", fields: [sellerOrgId], references: [id], onDelete: Restrict)
+  rfqId                 String               @unique
+  rfq                   TradeRfq             @relation(fields: [rfqId], references: [id], onDelete: Restrict)
+  quotationId           String               @unique
+  quotation             TradeQuotation       @relation(fields: [quotationId], references: [id], onDelete: Restrict)
+  produceName           String
+  scientificName        String?
+  qualityGrade          String
+  quantityKg            Float
+  agreedPricePerKg      Float
+  totalOrderAmount      Float
+  deliveryTerms         String
+  deliveryAddress       String
+  expectedDeliveryDate  DateTime
+  status                PurchaseOrderStatus  @default(ISSUED)
+  eWaybillNumber        String?
+  qualityInspectionCertRef String?
+  auditHistoryJson      String               @default("[]") // Append-only audit trail
+  platformServiceFeeRate Float               @default(0.0) // Prepared for future commercial fee; 0.0 in pilot
+  createdAt             DateTime             @default(now())
+  updatedAt             DateTime             @updatedAt
+
+  @@index([buyerOrgId])
+  @@index([sellerOrgId])
+  @@index([poNumber])
+  @@index([status])
+}
+
+// ==========================================
+// Phase 4: Processing & Value-Addition Network
+// ==========================================
+
+enum FacilityVerificationStatus {
+  PENDING_INSPECTION
+  VERIFIED_OPERATIONAL
+  UNDER_MAINTENANCE
+  SUSPENDED
+}
+
+enum ProcessingRequestStatus {
+  SUBMITTED
+  MATCHED
+  UNDER_FACILITY_REVIEW
+  ACCEPTED
+  REJECTED
+  JOB_SCHEDULED
+  CANCELLED
+}
+
+enum ProcessingJobStatus {
+  SCHEDULED
+  INPUT_STAGED
+  IN_PROCESS
+  OUTPUT_INSPECTION
+  COMPLETED_VERIFIED
+  REJECTED_DISCREPANCY
+}
+
+model ProcessingFacility {
+  id                             String                     @id // e.g. "FAC-MAYUR-HONEY-01"
+  code                           String                     @unique // e.g. "FAC-KRN-01"
+  name                           String
+  operatorOrgId                  String
+  operatorOrgName                String
+  locationAddress                String
+  district                       String
+  state                          String                     @default("Odisha")
+  pincode                        String
+  processingCapabilities         String
+  supportedCategories            String
+  machineryEquipment             String
+  dailyCapacityKg                Float
+  operatingAvailability          String                     @default("MON_TO_SAT_8AM_6PM")
+  minimumBatchKg                 Float                      @default(50.0)
+  indicativeProcessingChargePerKg Float                     @default(10.0)
+  verificationStatus             FacilityVerificationStatus @default(VERIFIED_OPERATIONAL)
+  isActive                       Boolean                    @default(true)
+  createdAt                      DateTime                   @default(now())
+  updatedAt                      DateTime                   @updatedAt
+
+  requests                       ProcessingRequest[]
+  jobs                           ProcessingJob[]
+
+  @@index([district])
+  @@index([verificationStatus])
+  @@index([isActive])
+}
+
+model ProcessingRequest {
+  id                       String                  @id // e.g. "REQ-PROC-2025-001"
+  requestNumber            String                  @unique // e.g. "REQ-PROC-2025-001"
+  requestingOrgId          String
+  requestingOrgName        String
+  targetFacilityId         String?
+  targetFacility           ProcessingFacility?     @relation(fields: [targetFacilityId], references: [id], onDelete: SetNull)
+  inputProduceSlug         String
+  inputProduceName         String
+  inputQuantityKg          Float
+  requiredOutputName       String
+  desiredQualitySpecs      String
+  expectedYieldPercent     Float                   @default(85.0)
+  expectedOutputQuantityKg Float
+  facilityRequirements     String?
+  preferredStartDate       DateTime
+  preferredCompletionDate  DateTime
+  deliveryRequirements     String
+  status                   ProcessingRequestStatus @default(SUBMITTED)
+  rejectionReason          String?
+  createdAt                DateTime                @default(now())
+  updatedAt                DateTime                @updatedAt
+
+  job                      ProcessingJob?
+
+  @@index([requestingOrgId])
+  @@index([status])
+  @@index([inputProduceSlug])
+}
+
+model ProcessingJob {
+  id                       String              @id // e.g. "JOB-PROC-2025-001"
+  jobCode                  String              @unique // e.g. "JOB-PROC-2025-001"
+  requestId                String              @unique
+  request                  ProcessingRequest   @relation(fields: [requestId], references: [id], onDelete: Cascade)
+  facilityId               String
+  facility                 ProcessingFacility  @relation(fields: [facilityId], references: [id], onDelete: Restrict)
+  inputLotRef              String              // Parent raw lot ID (e.g. "BS-402", "LIST-MAHUA-2025-01")
+  inputProduceName         String
+  inputQuantityKg          Float
+  outputProduceName        String
+  outputLotRef             String              // Traceable output lot ID (e.g. "LOT-VAL-HONEY-2025-01")
+  outputQuantityKg         Float?              // Actual recorded yield
+  processingLossKg         Float?              // Recorded shrinkage/loss
+  byProductQuantityKg      Float?              // Recovered wax, seeds, etc.
+  byProductDescription     String?
+  actualYieldPercent       Float?
+  startDate                DateTime
+  targetCompletionDate     DateTime
+  actualCompletionDate     DateTime?
+  qualityInspectionRef     String?             // e.g. "QC-FAC-2025-088"
+  qualityInspectionNotes   String?
+  status                   ProcessingJobStatus @default(SCHEDULED)
+  supportingDocumentsJson  String              @default("[]")
+  auditHistoryJson         String              @default("[]") // Append-only audit trail
+  coordinationFeeRate      Float               @default(0.0) // 0.0 in pilot
+  coordinationFeeInr       Float               @default(0.0)
+  createdAt                DateTime            @default(now())
+  updatedAt                DateTime            @updatedAt
+
+  @@index([facilityId])
+  @@index([inputLotRef])
+  @@index([outputLotRef])
+  @@index([status])
+}
+
+// ==========================================
+// Phase 5: Logistics & Fulfilment Network
+// ==========================================
+
+enum LogisticsProviderType {
+  STATE_COOPERATIVE_FLEET
+  REGISTERED_COMMERCIAL_CARRIER
+  AGGREGATION_SHG_TRANSPORT
+  THIRD_PARTY_LOGISTICS
+}
+
+enum ShipmentStatus {
+  CREATED
+  ASSIGNED
+  PICKUP_CONFIRMED
+  DISPATCHED_IN_TRANSIT
+  DELIVERED_CONFIRMED
+  DELIVERED_PARTIAL
+  DELIVERY_FAILED
+  CANCELLED
+}
+
+enum ShipmentExceptionType {
+  NONE
+  TRANSIT_DELAY
+  EN_ROUTE_DAMAGE
+  QUANTITY_DISCREPANCY
+  SEAL_TAMPERED
+  WEATHER_DISRUPTION
+  VEHICLE_BREAKDOWN
+}
+
+model LogisticsProvider {
+  id                  String                @id // e.g. "LOG-OR-COOP-01"
+  code                String                @unique // e.g. "CARRIER-OD-01"
+  name                String
+  carrierType         LogisticsProviderType @default(STATE_COOPERATIVE_FLEET)
+  registrationNumber  String
+  gstin               String?
+  pan                 String
+  contactPerson       String
+  contactPhone        String
+  contactEmail        String
+  fleetSize           Int                   @default(5)
+  supportedDistricts  String                // e.g. "Forest District, Keonjhar, Balasore"
+  operatingRatePerKm  Float                 @default(35.0)
+  isVerified          Boolean               @default(true)
+  isActive            Boolean               @default(true)
+  createdAt           DateTime              @default(now())
+  updatedAt           DateTime              @updatedAt
+
+  shipments           CommercialShipment[]
+
+  @@index([carrierType])
+  @@index([isActive])
+}
+
+model CommercialShipment {
+  id                          String                @id // e.g. "SHP-2025-001"
+  shipmentNumber              String                @unique // e.g. "SHP-MAYUR-2025-001"
+  waybillNumber               String?               // e.g. "EWB-2110-8849-3012"
+  carrierId                   String
+  carrier                     LogisticsProvider     @relation(fields: [carrierId], references: [id], onDelete: Restrict)
+  vehicleNumber               String                // e.g. "OD-11-A-4402"
+  driverName                  String
+  driverPhone                 String
+  driverLicenseNumber         String?
+  sourceType                  String                // "PURCHASE_ORDER" | "PROCESSING_JOB" | "WAREHOUSE_TRANSFER"
+  sourceReferenceId           String                // References PO, Job, or Batch
+  lotReference                String                // e.g. "BS-402", "LIST-MAHUA-2025-01"
+  produceName                 String
+  dispatchedQuantityKg        Float
+  receivedQuantityKg          Float?
+  quantityVarianceKg          Float?                @default(0.0)
+  discrepancyReason           String?
+  originFacilityId            String
+  originFacilityName          String
+  originAddress               String
+  destinationFacilityId       String?
+  destinationFacilityName     String
+  destinationAddress          String
+  sealTagIds                  String                // e.g. "SEAL-BRP-991, SEAL-BRP-992"
+  tarpaulinSecured            Boolean               @default(true)
+  status                      ShipmentStatus        @default(CREATED)
+  pickupConfirmedAt           DateTime?
+  dispatchedAt                DateTime?
+  estimatedArrivalDate        DateTime
+  actualDeliveryDate          DateTime?
+  exceptionType               ShipmentExceptionType @default(NONE)
+  exceptionNotes              String?
+  damageReportedKg            Float?                @default(0.0)
+  delayHours                  Int?                  @default(0)
+  proofOfDeliveryDocRef       String?               // e.g. "POD-SHP-2025-001.pdf"
+  deliverySignedBy            String?
+  supportingDocumentsJson     String                @default("[]")
+  distanceKm                  Float                 @default(120.0)
+  freightCostInr              Float
+  logisticsCoordinationFeeRate Float                @default(0.0) // Inactive 0.0 in pilot
+  logisticsCoordinationFeeInr Float                 @default(0.0)
+  auditHistoryJson            String                @default("[]")
+  createdAt                   DateTime              @default(now())
+  updatedAt                   DateTime              @updatedAt
+
+  @@index([carrierId])
+  @@index([sourceReferenceId])
+  @@index([lotReference])
+  @@index([status])
+  @@index([shipmentNumber])
+}
+
+
+// ==========================================
+// Phase 6: B2B2C Partner Distribution Network
+// ==========================================
+
+enum PartnerOrgType {
+  PRODUCER_ORGANISATION
+  SHG_FEDERATION
+  CONSUMER_BRAND
+  RETAIL_DISTRIBUTOR
+  INSTITUTIONAL_RESELLER
+}
+
+enum PartnerVerificationStatus {
+  PENDING_VERIFICATION
+  UNDER_REVIEW
+  VERIFIED_ACTIVE
+  REJECTED
+  SUSPENDED
+}
+
+enum DistributionProductTier {
+  RAW_PRODUCE
+  PROCESSED_BULK
+  RETAIL_READY_PACKAGED
+}
+
+enum DistributionChannelType {
+  EXTERNAL_RETAIL_PARTNER
+  PARTNER_OWNED_STORE
+  INSTITUTIONAL_BUYER
+  APPROVED_RESELLER_NETWORK
+}
+
+enum PackagingType {
+  GLASS_JAR
+  STANDUP_POUCH
+  CORRUGATED_BOX
+  TIN_CANISTER
+  COMPOSITE_DRUM
+}
+
+enum OrderReferralStatus {
+  RECORDED
+  CONFIRMED_FULFILLED
+  RETURNED_CANCELLED
+  SETTLED
+}
+
+enum SalesReconciliationStatus {
+  PENDING_RECONCILIATION
+  RECONCILED_SETTLED
+  DISCREPANCY_FLAGGED
+}
+
+enum PartnerSubscriptionTier {
+  COMMUNITY_PILOT
+  GROWTH_PARTNER
+  ENTERPRISE_NETWORK
+}
+
+model DistributionPartnerProfile {
+  id                    String                    @id // e.g. "PRT-ORG-001"
+  code                  String                    @unique // e.g. "PRT-MAYUR-01"
+  organisationName      String
+  partnerType           PartnerOrgType            @default(PRODUCER_ORGANISATION)
+  registrationNumber    String
+  gstin                 String?
+  pan                   String
+  fssaiLicenseNumber    String?
+  primaryContactPerson  String
+  contactPhone          String
+  contactEmail          String
+  headquartersAddress   String
+  operatingDistricts    String                    @default("[\"Forest District\"]")
+  verificationStatus    PartnerVerificationStatus @default(PENDING_VERIFICATION)
+  isVerified            Boolean                   @default(false)
+  isActive              Boolean                   @default(false)
+  subscriptionTier      PartnerSubscriptionTier   @default(COMMUNITY_PILOT)
+  subscriptionFeeInr    Float                     @default(0.0)
+  enablementFeeRate     Float                     @default(0.0) // 0.0% in pilot
+  createdAt             DateTime                  @default(now())
+  updatedAt             DateTime                  @updatedAt
+
+  brands                DistributionBrand[]
+  products              RetailProductSku[]
+  channels              DistributionChannel[]
+  referrals             OrderReferralRecord[]
+  reconciliations       PartnerSalesReconciliation[]
+
+  @@index([partnerType])
+  @@index([verificationStatus])
+  @@index([isVerified])
+}
+
+model DistributionBrand {
+  id                    String                    @id // e.g. "BRD-001"
+  brandCode             String                    @unique // e.g. "BRD-MAYUR-WILD"
+  partnerId             String
+  partner               DistributionPartnerProfile @relation(fields: [partnerId], references: [id], onDelete: Cascade)
+  brandName             String
+  originDistrict        String
+  brandStory            String
+  ethosStatement        String
+  logoUrl               String?
+  primaryColorHex       String?                   @default("#2D5A27")
+  contactEmail          String
+  websiteUrl            String?
+  isActive              Boolean                   @default(true)
+  createdAt             DateTime                  @default(now())
+  updatedAt             DateTime                  @updatedAt
+
+  products              RetailProductSku[]
+
+  @@index([partnerId])
+  @@index([brandCode])
+}
+
+model RetailProductSku {
+  id                         String                    @id // e.g. "SKU-HONEY-500G-01"
+  skuCode                    String                    @unique // e.g. "SKU-MW-HONEY-500G"
+  barcode                    String?                   // EAN-13 / GTIN
+  brandId                    String
+  brand                      DistributionBrand         @relation(fields: [brandId], references: [id], onDelete: Cascade)
+  partnerId                  String
+  partner                    DistributionPartnerProfile @relation(fields: [partnerId], references: [id], onDelete: Cascade)
+  productTitle               String
+  productTier                DistributionProductTier   @default(RETAIL_READY_PACKAGED)
+  category                   String
+  botanicalName              String?
+  netQuantity                String                    // e.g. "500 g"
+  netWeightGrams             Float                     // 500.0
+  casePackSize               Int                       @default(12)
+  packagingType              PackagingType             @default(GLASS_JAR)
+  packagingMaterial          String
+  shelfLifeMonths            Int                       @default(18)
+  ingredients                String
+  storageInstructions        String
+  originCluster              String
+  communityProvenance        String
+  harvestSeason              String
+  traditionalHarvestPractice String
+  wholesalePriceUnitInr      Float
+  wholesalePriceCaseInr      Float
+  retailPriceMrpInr          Float
+  minOrderQuantityUnits      Int                       @default(12)
+  inventoryOnHandUnits       Int                       @default(0)
+  inventoryAllocatedUnits    Int                       @default(0)
+  inventoryAvailableUnits    Int                       @default(0)
+  sourceLotReference         String                    // References physical lot or processing job
+  fssaiDeclaration           String?
+  certificationsJson         String                    @default("[]") // Verified evidence only
+  isEvidenceVerified         Boolean                   @default(false)
+  verificationNotes          String?
+  isPublished                Boolean                   @default(true)
+  createdAt                  DateTime                  @default(now())
+  updatedAt                  DateTime                  @updatedAt
+
+  @@index([brandId])
+  @@index([partnerId])
+  @@index([productTier])
+  @@index([sourceLotReference])
+  @@index([skuCode])
+}
+
+model DistributionChannel {
+  id                         String                    @id // e.g. "CHN-001"
+  channelCode                String                    @unique // e.g. "CHN-RETAIL-01"
+  channelName                String
+  channelType                DistributionChannelType   @default(EXTERNAL_RETAIL_PARTNER)
+  partnerId                  String
+  partner                    DistributionPartnerProfile @relation(fields: [partnerId], references: [id], onDelete: Cascade)
+  channelPartnerName         String                    // e.g. "Utkalika State Handloom & Handicrafts Emporium"
+  contractAgreementRef       String                    // e.g. "AGR-UTKAL-2025-09"
+  retailerMarginPercent      Float                     @default(20.0) // 20.0%
+  platformEnablementFeeRate  Float                     @default(0.0)  // 0.0% in pilot
+  settlementTerms            String                    @default("Net-30 days post delivery confirmation")
+  targetAudience             String
+  catalogueFeedUrl           String?
+  isActive                   Boolean                   @default(true)
+  createdAt                  DateTime                  @default(now())
+  updatedAt                  DateTime                  @updatedAt
+
+  referrals                  OrderReferralRecord[]
+  reconciliations            PartnerSalesReconciliation[]
+
+  @@index([partnerId])
+  @@index([channelType])
+  @@index([channelCode])
+}
+
+model OrderReferralRecord {
+  id                         String                    @id // e.g. "REF-ORD-2025-001"
+  referralCode               String                    @unique // e.g. "REF-SIMIL-2025-01"
+  channelId                  String
+  channel                    DistributionChannel       @relation(fields: [channelId], references: [id], onDelete: Cascade)
+  partnerId                  String
+  partner                    DistributionPartnerProfile @relation(fields: [partnerId], references: [id], onDelete: Cascade)
+  externalOrderNumber        String                    // External retailer or store order number
+  customerIdentifier         String                    // Anonymized identifier e.g. "STORE-BBSR-04"
+  orderDate                  DateTime                  @default(now())
+  lineItemsJson              String                    @default("[]") // [{ skuCode, title, quantity, unitWholesaleInr, totalInr }]
+  totalUnits                 Int
+  grossOrderValueInr         Float
+  channelMarginAmountInr     Float
+  platformEnablementFeeInr   Float                     @default(0.0)
+  netPartnerPayableInr       Float
+  status                     OrderReferralStatus       @default(RECORDED)
+  fulfilmentNotes            String?
+  createdAt                  DateTime                  @default(now())
+  updatedAt                  DateTime                  @updatedAt
+
+  @@index([channelId])
+  @@index([partnerId])
+  @@index([status])
+  @@index([referralCode])
+}
+
+model PartnerSalesReconciliation {
+  id                             String                    @id // e.g. "REC-2025-01"
+  reconciliationNumber           String                    @unique // e.g. "REC-B2B2C-2025-001"
+  channelId                      String
+  channel                        DistributionChannel       @relation(fields: [channelId], references: [id], onDelete: Cascade)
+  partnerId                      String
+  partner                        DistributionPartnerProfile @relation(fields: [partnerId], references: [id], onDelete: Cascade)
+  billingPeriodStart             DateTime
+  billingPeriodEnd               DateTime
+  totalReferralsCount            Int
+  totalUnitsSold                 Int
+  grossMerchandiseValueInr       Float
+  channelMarginDeductionsInr     Float
+  platformEnablementFeesInr      Float                     @default(0.0)
+  netRemittancePayableInr        Float
+  physicalInventoryDrawdownUnits Int
+  inventoryVarianceUnits         Int                       @default(0)
+  status                         SalesReconciliationStatus @default(PENDING_RECONCILIATION)
+  settlementReference            String?
+  discrepancyNotes               String?
+  reconciledAt                   DateTime?
+  reconciledBy                   String?
+  createdAt                      DateTime                  @default(now())
+  updatedAt                      DateTime                  @updatedAt
+
+  @@index([channelId])
+  @@index([partnerId])
+  @@index([status])
+  @@index([reconciliationNumber])
+}
+
+
+// ==========================================
+// Phase 7: Samagna Consumer Marketplace
+// ==========================================
+
+enum ConsumerOrderStatus {
+  ORDER_PLACED_CONFIRMED
+  PROCESSING_PACKED
+  DISPATCHED_IN_TRANSIT
+  DELIVERED_CONFIRMED
+  CANCELLED
+  RETURN_REQUESTED
+  RETURNED_REFUNDED
+}
+
+enum ConsumerGrievanceType {
+  DAMAGED_IN_TRANSIT
+  SEAL_BROKEN
+  QUALITY_DEFECT
+  WRONG_ITEM_RECEIVED
+  DELIVERY_DELAY
+  OTHER
+}
+
+enum ConsumerGrievanceStatus {
+  SUBMITTED
+  UNDER_REVIEW
+  REPLACEMENT_APPROVED
+  REFUND_APPROVED
+  REJECTED
+  RESOLVED
+}
+
+model ConsumerOrder {
+  id                         String                    @id // e.g. "ORD-CUID"
+  orderNumber                String                    @unique // e.g. "ORD-SMG-2025-0012"
+  customerName               String
+  customerEmail              String
+  customerPhone              String
+  shippingAddress            String
+  city                       String
+  district                   String
+  state                      String
+  pincode                    String
+  totalItemsCount            Int
+  subtotalInr                Float
+  shippingFeeInr             Float                     @default(0.0)
+  discountInr                Float                     @default(0.0)
+  totalPayableInr            Float
+  paymentMethod              String                    @default("DEMO_COMMERCIAL_GATEWAY")
+  paymentStatus              String                    @default("PAID_DEMO")
+  orderStatus                ConsumerOrderStatus       @default(ORDER_PLACED_CONFIRMED)
+  primaryLotReference        String                    // Primary traceability lot
+  lineItemsJson              String                    @default("[]") // [{ skuCode, title, quantity, unitPriceInr, totalInr, lotReference }]
+  trackingConsignmentRef     String?                   // Link to logistics waybill
+  cancellationReason         String?
+  cancelledAt                DateTime?
+  deliveredAt                DateTime?
+  createdAt                  DateTime                  @default(now())
+  updatedAt                  DateTime                  @updatedAt
+
+  grievances                 ConsumerGrievance[]
+
+  @@index([customerEmail])
+  @@index([orderStatus])
+  @@index([orderNumber])
+  @@index([primaryLotReference])
+}
+
+model ConsumerGrievance {
+  id                         String                    @id // e.g. "GRV-CUID"
+  ticketNumber               String                    @unique // e.g. "GRV-2025-001"
+  orderId                    String
+  order                      ConsumerOrder             @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  customerEmail              String
+  grievanceType              ConsumerGrievanceType     @default(DAMAGED_IN_TRANSIT)
+  description                String
+  evidenceDocUrl             String?
+  status                     ConsumerGrievanceStatus   @default(SUBMITTED)
+  resolutionNotes            String?
+  resolvedAt                 DateTime?
+  createdAt                  DateTime                  @default(now())
+  updatedAt                  DateTime                  @updatedAt
+
+  @@index([orderId])
+  @@index([ticketNumber])
+  @@index([status])
+}
+
+// ==========================================
+// Phase 8: Revenue and Commercial Reconciliation
+// ==========================================
+
+enum CommercialInvoiceStatus {
+  DRAFT
+  ISSUED
+  PARTIALLY_PAID
+  PAID
+  CANCELLED
+  DISPUTED
+}
+
+enum FinancialReconciliationStatus {
+  UNRECONCILED
+  PARTIALLY_RECONCILED
+  FULLY_RECONCILED
+  DISCREPANCY_FLAGGED
+  DISPUTED
+}
+
+enum CommercialSettlementStatus {
+  PENDING_APPROVAL
+  APPROVED
+  SETTLED
+  BLOCKED_DISPUTE
+  CANCELLED
+}
+
+model CommercialInvoice {
+  id                         String                    @id // e.g. "INV-SMG-2025-0001"
+  invoiceNumber              String                    @unique
+  organisationId             String
+  organisationName           String
+  contractId                 String?
+  orderReference             String?
+  invoiceType                String                    @default("INSTITUTIONAL_CONTRACT")
+  invoiceDate                DateTime
+  dueDate                    DateTime
+  subtotalInr                Float
+  taxInr                     Float                     @default(0.0)
+  totalAmountInr             Float
+  paidAmountInr              Float                     @default(0.0)
+  outstandingAmountInr       Float
+  currency                   String                    @default("INR")
+  status                     CommercialInvoiceStatus   @default(ISSUED)
+  reconciliationStatus       FinancialReconciliationStatus @default(UNRECONCILED)
+  approvedBy                 String                    // INVARIANT: Mandatory commercial charge approver
+  approvalTimestamp          DateTime                  @default(now())
+  approvalNotes              String?
+  cancellationReason         String?
+  disputeReason              String?
+  createdAt                  DateTime                  @default(now())
+  updatedAt                  DateTime                  @updatedAt
+
+  lines                      CommercialInvoiceLine[]
+  payments                   FinancialPaymentReference[]
+
+  @@index([organisationId])
+  @@index([status])
+  @@index([invoiceNumber])
+}
+
+model CommercialInvoiceLine {
+  id                         String                    @id
+  invoiceId                  String
+  invoice                    CommercialInvoice         @relation(fields: [invoiceId], references: [id], onDelete: Cascade)
+  lineNumber                 Int
+  chargeCategory             String
+  description                String
+  quantity                   Float
+  unitOfMeasure              String
+  unitPriceInr               Float
+  amountInr                  Float
+  sourceReferenceType        String?
+  sourceReferenceId          String?
+
+  @@index([invoiceId])
+}
+
+model ConfigurableFeeSchedule {
+  id                         String                    @id // e.g. "FEE-PILOT-2025"
+  code                       String                    @unique
+  name                       String
+  domain                     String
+  structure                  String
+  ratePercent                Float                     @default(0.0)
+  fixedAmountInr             Float                     @default(0.0)
+  minimumChargeInr           Float                     @default(0.0)
+  capAmountInr               Float?
+  effectiveFrom              DateTime
+  effectiveTo                DateTime?
+  isApprovedTerms            Boolean                   @default(false)
+  approvedBy                 String
+  collectorExempt            Boolean                   @default(true) // INVARIANT: Collector access remains free
+  mspProtectionClause        Boolean                   @default(true) // INVARIANT: MSP cannot be reduced
+  notes                      String?
+  createdAt                  DateTime                  @default(now())
+  updatedAt                  DateTime                  @updatedAt
+
+  @@index([code])
+}
+
+model FinancialPaymentReference {
+  id                         String                    @id
+  referenceCode              String                    @unique
+  invoiceId                  String?
+  invoice                    CommercialInvoice?        @relation(fields: [invoiceId], references: [id], onDelete: SetNull)
+  orderReference             String?
+  instrumentType             String
+  instrumentNumber           String
+  isSimulated                Boolean                   @default(false) // INVARIANT: Flag simulated references
+  simulationDisclaimer       String
+  remitterEntity             String
+  remitterBankBranch         String?
+  amountInr                  Float
+  paymentDate                DateTime
+  verificationStatus         String                    @default("PENDING_VERIFICATION")
+  verifiedBy                 String?
+  verifiedAt                 DateTime?
+  rejectionReason            String?
+  notes                      String?
+  createdAt                  DateTime                  @default(now())
+  updatedAt                  DateTime                  @updatedAt
+
+  @@index([invoiceId])
+  @@index([instrumentNumber])
+}
+
+model CommercialSettlement {
+  id                         String                    @id // e.g. "SETTL-SMG-2025-001"
+  settlementNumber           String                    @unique
+  idempotencyKey             String                    @unique // INVARIANT: Prevents duplicate settlement records
+  payeeOrgId                 String
+  payeeOrgName               String
+  payeeType                  String
+  settlementType             String
+  sourceReference            String
+  grossAmountInr             Float
+  deductionsInr              Float                     @default(0.0) // INVARIANT: Zero deductions from MSP!
+  netPayableInr              Float
+  currency                   String                    @default("INR")
+  status                     CommercialSettlementStatus @default(PENDING_APPROVAL)
+  approvedBy                 String?
+  approvalTimestamp          DateTime?
+  disbursementBankRef        String?
+  disbursedAt                DateTime?
+  cancellationReason         String?
+  notes                      String?
+  createdAt                  DateTime                  @default(now())
+  updatedAt                  DateTime                  @updatedAt
+
+  @@index([payeeOrgId])
+  @@index([idempotencyKey])
+  @@index([status])
+}
+
+model FinancialReconciliation {
+  id                         String                    @id
+  reconciliationCode         String                    @unique
+  invoiceId                  String?
+  orderReference             String?
+  settlementId               String?
+  paymentReferenceId         String
+  expectedInr                Float
+  receivedInr                Float
+  varianceInr                Float
+  status                     FinancialReconciliationStatus @default(UNRECONCILED)
+  discrepancyType            String?
+  discrepancyNotes           String?
+  reconciledBy               String
+  reconciledAt               DateTime                  @default(now())
+
+  @@index([reconciliationCode])
+  @@index([invoiceId])
+}
+
+model FinancialAdjustment {
+  id                         String                    @id
+  adjustmentNumber           String                    @unique
+  targetInvoiceId            String?
+  targetOrderId              String?
+  adjustmentType             String
+  direction                  String
+  amountInr                  Float
+  reason                     String
+  approvedBy                 String                    // INVARIANT: Mandatory approver
+  approvedAt                 DateTime                  @default(now())
+  status                     String                    @default("APPLIED")
+  notes                      String?
+  createdAt                  DateTime                  @default(now())
+
+  @@index([adjustmentNumber])
+  @@index([targetInvoiceId])
+}
+
+model FinancialAuditTrail {
+  id                         String                    @id
+  entityType                 String
+  entityId                   String
+  action                     String
+  actor                      String
+  previousStateJson          String?
+  newStateJson               String?
+  notes                      String?
+  timestamp                  DateTime                  @default(now())
+
+  @@index([entityType, entityId])
+  @@index([timestamp])
+}
+
+// ==========================================
+// Phase 9: Ecosystem and Organisation Management
+// ==========================================
+
+enum EcosystemOrgCategory {
+  INSTITUTIONAL_ORGANISATION
+  PRODUCER_ORGANISATION
+  SHG_FEDERATION
+  SUPPLIER
+  BULK_BUYER
+  MANUFACTURER
+  PROCESSING_FACILITY
+  LOGISTICS_PROVIDER
+  RETAIL_PARTNER
+}
+
+enum EcosystemVerificationStatus {
+  DRAFT_REGISTRATION
+  PENDING_VERIFICATION
+  UNDER_REVIEW
+  VERIFIED_ACTIVE
+  REJECTED
+  SUSPENDED
+}
+
+enum OrgMemberRole {
+  ORG_ADMIN
+  OPERATIONS_OFFICER
+  FINANCIAL_OFFICER
+  FIELD_AGENT
+  READ_ONLY
+}
+
+enum OrgDocumentType {
+  REGISTRATION_CERTIFICATE
+  PAN_CARD
+  GSTIN_CERTIFICATE
+  FSSAI_LICENSE
+  MANDI_LICENSE
+  POLLUTION_CLEARANCE
+  FOREST_RIGHTS_RECOGNITION
+  AUTHORIZATION_LETTER
+  STATUTORY_GOVT_ORDER
+}
+
+model EcosystemOrganisation {
+  id                         String                    @id // e.g. "ECO-ORG-COOP"
+  code                       String                    @unique // e.g. "COOP-OD"
+  legalName                  String
+  tradeName                  String
+  category                   EcosystemOrgCategory
+  registrationNumber         String?
+  panNumber                  String?
+  gstin                      String?
+  fssaiNumber                String?
+  verificationStatus         EcosystemVerificationStatus @default(PENDING_VERIFICATION)
+  verificationNotes          String?
+  verifiedBy                 String?
+  verifiedAt                 DateTime?
+  rejectionReason            String?
+  state                      String                    @default("Odisha")
+  districtsJson              String                    @default("[]")
+  blocksJson                 String                    @default("[]")
+  villageClustersJson        String                    @default("[]")
+  pincodesJson               String                    @default("[]")
+  primaryContactName         String
+  primaryContactEmail        String
+  primaryContactPhone        String
+  officeAddress              String
+  operationalCapacityNotes   String?
+  createdAt                  DateTime                  @default(now())
+  updatedAt                  DateTime                  @updatedAt
+
+  documents                  OrganisationDocument[]
+  members                    OrganisationMember[]
+  activityLogs               OrganisationActivityLog[]
+
+  @@index([category])
+  @@index([verificationStatus])
+  @@index([code])
+}
+
+model OrganisationDocument {
+  id                         String                    @id // e.g. "DOC-ECO-001"
+  organisationId             String
+  organisation               EcosystemOrganisation   @relation(fields: [organisationId], references: [id], onDelete: Cascade)
+  documentType               OrgDocumentType
+  documentNumber             String
+  fileUrl                    String
+  uploadedBy                 String
+  uploadedAt                 DateTime                  @default(now())
+  verificationStatus         String                    @default("SUBMITTED") // SUBMITTED, VERIFIED, REJECTED
+  verifiedBy                 String?
+  verifiedAt                 DateTime?
+  verificationNotes          String?
+
+  @@index([organisationId])
+  @@index([documentType])
+}
+
+model OrganisationMember {
+  id                         String                    @id // e.g. "MEM-ECO-001"
+  organisationId             String
+  organisation               EcosystemOrganisation   @relation(fields: [organisationId], references: [id], onDelete: Cascade)
+  userId                     String?
+  fullName                   String
+  email                      String
+  phone                      String?
+  role                       OrgMemberRole             @default(OPERATIONS_OFFICER)
+  status                     String                    @default("ACTIVE") // ACTIVE, INVITED, DEACTIVATED
+  assignedBy                 String
+  assignedAt                 DateTime                  @default(now())
+
+  @@index([organisationId])
+  @@index([email])
+}
+
+model OrganisationActivityLog {
+  id                         String                    @id // e.g. "ACT-ECO-001"
+  organisationId             String
+  organisation               EcosystemOrganisation   @relation(fields: [organisationId], references: [id], onDelete: Cascade)
+  action                     String
+  actor                      String
+  details                    String
+  timestamp                  DateTime                  @default(now())
+
+  @@index([organisationId])
+  @@index([timestamp])
 }
+
+

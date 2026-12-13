@@ -1,0 +1,339 @@
+[
+  {
+    "id": "faq-samagna-overview",
+    "intent": "samagna_overview",
+    "locale": "en",
+    "questions": [
+      "What is Samagna?",
+      "What is this application?",
+      "Tell me about Samagna",
+      "What does this software do?",
+      "Who built Samagna?"
+    ],
+    "answer": "Samagna (also known as BanaSetu) is a digital procurement and batch traceability ledger for minor forest produce. It connects primary tribal collectors, self-help groups, aggregation centres, and warehouses with verified weighment and fair pricing records.",
+    "sourceRef": "/about#project-mission",
+    "roles": ["PUBLIC", "COLLECTOR", "SHG_FACILITATOR", "COLLECTION_MANAGER", "WAREHOUSE_MANAGER", "SUPERVISOR_ADMIN"],
+    "surfaces": ["public", "collector", "facilitator", "collection", "inventory", "admin"],
+    "reviewed": true,
+    "version": "1.0",
+    "owner": "Samagna Governance Team",
+    "updatedAt": "2026-11-07"
+  },
+  {
+    "id": "faq-pilot-status",
+    "intent": "pilot_status",
+    "locale": "en",
+    "questions": [
+      "Is Samagna a institutional app?",
+      "Are you official institutional?",
+      "Is this affiliated with Odisha Forest & Tribal Ecosystem?",
+      "Is this a pilot or production system?",
+      "Are payments real or simulated?"
+    ],
+    "answer": "Samagna is an independent digital demonstration platform and is not an official institutional agency. All payments, DBT disbursements, and royalty figures shown in this environment are simulated pilot demonstrations.",
+    "sourceRef": "/about#pilot-status",
+    "roles": ["PUBLIC", "COLLECTOR", "SHG_FACILITATOR", "COLLECTION_MANAGER", "WAREHOUSE_MANAGER", "SUPERVISOR_ADMIN"],
+    "surfaces": ["public", "collector", "facilitator", "collection", "inventory", "admin"],
+    "reviewed": true,
+    "version": "1.0",
+    "owner": "Legal & Compliance",
+    "updatedAt": "2026-11-07"
+  },
+  {
+    "id": "faq-rate-formula",
+    "intent": "rate_formula",
+    "locale": "en",
+    "questions": [
+      "How is my payout calculated?",
+      "What is the rate formula?",
+      "How do you calculate collector payment?",
+      "How is money calculated for my produce?",
+      "Show payment formula"
+    ],
+    "answer": "Collector payments are calculated as: Net Weight (Certified Gross minus Tare) multiplied by the Approved Minimum Support Price (MSP) rate per kilogram. The assistant never computes custom figures; check your latest receipt for exact numbers.",
+    "sourceRef": "TRIFED Operational Guidelines Sec 4.2",
+    "roles": ["COLLECTOR", "SHG_FACILITATOR", "COLLECTION_MANAGER", "SUPERVISOR_ADMIN"],
+    "surfaces": ["collector", "facilitator", "collection", "admin"],
+    "reviewed": true,
+    "version": "1.0",
+    "owner": "Pricing Desk",
+    "updatedAt": "2026-11-07"
+  },
+  {
+    "id": "faq-msp-protection",
+    "intent": "msp_protection",
+    "locale": "en",
+    "questions": [
+      "Are platform fees deducted from collectors?",
+      "Is commission taken from my MSP?",
+      "Does collector get 100% MSP?",
+      "Can ecosystem royalty reduce collector payment?",
+      "Is my payment protected?"
+    ],
+    "answer": "No. Platform fees, buyer commissions, and institutional service royalties are strictly institutional charges and are never deducted from primary gatherers. Forest collectors receive 100% of their statutory MSP entitlement.",
+    "sourceRef": "/about#msp-protection",
+    "roles": ["PUBLIC", "COLLECTOR", "SHG_FACILITATOR", "COLLECTION_MANAGER", "SUPERVISOR_ADMIN"],
+    "surfaces": ["public", "collector", "facilitator", "collection", "admin"],
+    "reviewed": true,
+    "version": "1.0",
+    "owner": "Statutory Compliance",
+    "updatedAt": "2026-11-07"
+  },
+  {
+    "id": "faq-qr-verification",
+    "intent": "qr_verification",
+    "locale": "en",
+    "questions": [
+      "How does QR verification work?",
+      "What does the batch QR code show?",
+      "How to verify produce origin?",
+      "Can public verify sacks?",
+      "What is printed on the sack tag?"
+    ],
+    "answer": "Every verified batch receives a unique QR code linked to its provenance record. Scanning it reveals the origin district, aggregation centre, moisture percentage, and custody checkpoints while protecting gatherer personal data.",
+    "sourceRef": "/verify",
+    "roles": ["PUBLIC", "COLLECTOR", "SHG_FACILITATOR", "COLLECTION_MANAGER", "WAREHOUSE_MANAGER", "SUPERVISOR_ADMIN"],
+    "surfaces": ["public", "collector", "facilitator", "collection", "inventory", "admin"],
+    "reviewed": true,
+    "version": "1.0",
+    "owner": "Traceability Lead",
+    "updatedAt": "2026-11-07"
+  },
+  {
+    "id": "faq-gross-tare-net",
+    "intent": "gross_tare_net",
+    "locale": "en",
+    "questions": [
+      "What is gross weight and tare weight?",
+      "Explain tare weight",
+      "Why is tare deducted?",
+      "What does net weight mean?",
+      "How is bag weight deducted?"
+    ],
+    "answer": "Gross weight is the total weight of the produce plus sack. Tare weight is the empty weight of the container (typically 0.1 kg to 1.5 kg). Net weight is Gross minus Tare, representing the actual certified produce being purchased.",
+    "sourceRef": "Legal Metrology Field Protocol (Odisha)",
+    "roles": ["COLLECTOR", "SHG_FACILITATOR", "COLLECTION_MANAGER"],
+    "surfaces": ["collector", "facilitator", "collection"],
+    "reviewed": true,
+    "version": "1.0",
+    "owner": "Operations Directorate",
+    "updatedAt": "2026-11-07"
+  },
+  {
+    "id": "faq-offline-sync",
+    "intent": "offline_sync",
+    "locale": "en",
+    "questions": [
+      "How does offline sync work?",
+      "Can I use Samagna without internet?",
+      "What happens when there is no network?",
+      "Why is my data queued?",
+      "How to sync records when online?"
+    ],
+    "answer": "Samagna works offline using a local encrypted database. Weighment receipts and pickup requests save to your device immediately and sync automatically to the central registry when network connectivity is restored.",
+    "sourceRef": "/settings/sync",
+    "roles": ["COLLECTOR", "SHG_FACILITATOR", "COLLECTION_MANAGER", "WAREHOUSE_MANAGER"],
+    "surfaces": ["collector", "facilitator", "collection", "inventory"],
+    "reviewed": true,
+    "version": "1.0",
+    "owner": "Edge Technology Lead",
+    "updatedAt": "2026-11-07"
+  },
+  {
+    "id": "faq-sync-diagnostics",
+    "intent": "sync_diagnostics",
+    "locale": "en",
+    "questions": [
+      "Why is my data not syncing?",
+      "My records are not uploading",
+      "Why is sync queue stuck?",
+      "Check my sync status",
+      "Sync diagnostics"
+    ],
+    "answer": "Unsent records remain queued if network connectivity is absent or the server session has expired. Check the Sync Status drawer at the top of your screen to inspect pending items and trigger manual synchronization.",
+    "sourceRef": "/settings/sync#diagnostics",
+    "roles": ["COLLECTOR", "SHG_FACILITATOR", "COLLECTION_MANAGER"],
+    "surfaces": ["collector", "facilitator", "collection"],
+    "reviewed": true,
+    "version": "1.0",
+    "owner": "Field Operations",
+    "updatedAt": "2026-11-07"
+  },
+  {
+    "id": "faq-conflicts",
+    "intent": "sync_conflicts",
+    "locale": "en",
+    "questions": [
+      "What does a sync conflict mean?",
+      "Why is my record flagged as conflict?",
+      "How are discrepancies resolved?",
+      "Who handles conflicts?",
+      "What is discrepancy review?"
+    ],
+    "answer": "A sync conflict occurs if a batch record was modified by another officer or quarantined due to moisture/weight variance. Conflicted items are safely preserved on your device and flagged for District Supervisor review.",
+    "sourceRef": "/inventory#discrepancies",
+    "roles": ["COLLECTION_MANAGER", "WAREHOUSE_MANAGER", "SUPERVISOR_ADMIN"],
+    "surfaces": ["collection", "inventory", "admin"],
+    "reviewed": true,
+    "version": "1.0",
+    "owner": "Audit & Compliance",
+    "updatedAt": "2026-11-07"
+  },
+  {
+    "id": "faq-photo-upload",
+    "intent": "photo_upload",
+    "locale": "en",
+    "questions": [
+      "How to upload evidence photo?",
+      "How do I take photo of scale readout?",
+      "Can I take photo offline?",
+      "Why is photo required?",
+      "Evidence photograph upload"
+    ],
+    "answer": "Tap the Camera button on the weighment screen to photograph the produce and electronic scale readout. Photos captured offline are compressed and stored locally, then uploaded when connectivity is restored.",
+    "sourceRef": "/collection#evidence",
+    "roles": ["SHG_FACILITATOR", "COLLECTION_MANAGER"],
+    "surfaces": ["facilitator", "collection"],
+    "reviewed": true,
+    "version": "1.0",
+    "owner": "Quality Assurance",
+    "updatedAt": "2026-11-07"
+  },
+  {
+    "id": "faq-contact-facilitator",
+    "intent": "contact_facilitator",
+    "locale": "en",
+    "questions": [
+      "How do I contact my SHG facilitator?",
+      "Where is my SHG lead?",
+      "Who helps collectors with weighment?",
+      "Find local facilitator",
+      "I need help from SHG"
+    ],
+    "answer": "Your registered SHG facilitator assists with pickup requests and initial bagging at your village aggregation point. You can view your designated facilitator under your Collector profile tab.",
+    "sourceRef": "/collector#profile",
+    "roles": ["COLLECTOR"],
+    "surfaces": ["collector"],
+    "reviewed": true,
+    "version": "1.0",
+    "owner": "Community Outreach",
+    "updatedAt": "2026-11-07"
+  },
+  {
+    "id": "faq-rates-offline",
+    "intent": "rates_offline",
+    "locale": "en",
+    "questions": [
+      "What are today rates?",
+      "Show me rates",
+      "Can you give current prices offline?",
+      "How much is Mahua today?",
+      "What is honey price?"
+    ],
+    "answer": "The assistant can confirm current rates only when online. When offline, please consult your latest printed receipt or open the cached Rates tab on your dashboard for the latest synchronized rate card.",
+    "sourceRef": "/rates",
+    "roles": ["COLLECTOR", "SHG_FACILITATOR", "COLLECTION_MANAGER"],
+    "surfaces": ["collector", "facilitator", "collection"],
+    "reviewed": true,
+    "version": "1.0",
+    "owner": "Pricing Desk",
+    "updatedAt": "2026-11-07"
+  },
+  {
+    "id": "faq-b2b-wholesale",
+    "intent": "b2b_wholesale",
+    "locale": "en",
+    "questions": [
+      "How do B2B wholesale orders work?",
+      "How can businesses buy forest produce in bulk?",
+      "What is the wholesale procurement process?",
+      "How do I submit an RFQ?",
+      "Can manufacturers purchase Mahua or Sal Seeds?"
+    ],
+    "answer": "Institutional buyers, manufacturers, and wholesalers can browse certified forest produce lots on the B2B Trade portal (/trade), request bulk quotations (RFQ), and access verified origin certificates with lab test reports.",
+    "sourceRef": "/trade",
+    "roles": ["PUBLIC", "COLLECTOR", "SHG_FACILITATOR", "COLLECTION_MANAGER", "WAREHOUSE_MANAGER", "SUPERVISOR_ADMIN"],
+    "surfaces": ["all"],
+    "reviewed": true,
+    "version": "1.0",
+    "owner": "Trade Operations",
+    "updatedAt": "2026-11-07"
+  },
+  {
+    "id": "faq-store-retail",
+    "intent": "store_retail",
+    "locale": "en",
+    "questions": [
+      "How does the retail store work?",
+      "Can consumers buy packaged forest honey?",
+      "What products are available in the store?",
+      "Where can I buy retail forest products?"
+    ],
+    "answer": "Consumers can purchase sustainably harvested, laboratory-tested forest produce including wild forest honey, organic amla candy, and herbal powders directly through the Samagna Store (/store) with doorstep delivery.",
+    "sourceRef": "/store",
+    "roles": ["PUBLIC", "COLLECTOR", "SHG_FACILITATOR", "COLLECTION_MANAGER", "WAREHOUSE_MANAGER", "SUPERVISOR_ADMIN"],
+    "surfaces": ["all"],
+    "reviewed": true,
+    "version": "1.0",
+    "owner": "Retail Desk",
+    "updatedAt": "2026-11-07"
+  },
+  {
+    "id": "faq-quality-moisture",
+    "intent": "quality_moisture",
+    "locale": "en",
+    "questions": [
+      "What are the moisture limits for produce?",
+      "What is certified quality for Mahua?",
+      "Why is produce checked for moisture?",
+      "What are standard shrinkage allowances?",
+      "What is Fair Average Quality FAQ?"
+    ],
+    "answer": "Each produce has strict quality standards: Dried Mahua Flowers allow a maximum 12% moisture and 1.5% transit shrinkage; Sal Tree Seeds allow 10% moisture and 1.2% shrinkage; Chironji allows 8% moisture. Batches exceeding limits are dried before final bagging.",
+    "sourceRef": "COOP Quality Specification Standards",
+    "roles": ["COLLECTOR", "SHG_FACILITATOR", "COLLECTION_MANAGER", "WAREHOUSE_MANAGER", "SUPERVISOR_ADMIN"],
+    "surfaces": ["all"],
+    "reviewed": true,
+    "version": "1.0",
+    "owner": "Quality Control",
+    "updatedAt": "2026-11-07"
+  },
+  {
+    "id": "faq-msp-scheme",
+    "intent": "msp_scheme",
+    "locale": "en",
+    "questions": [
+      "What is the MSP Scheme?",
+      "How does MSP protect tribal gatherers?",
+      "What is 100 percent MSP guarantee?",
+      "Does Samagna enforce MSP rules?"
+    ],
+    "answer": "Under the Odisha Forest & Tribal Ecosystem MSP (Laghu Bana Jatiya Dradya Kraya) scheme, 100% of the Minimum Support Price (MSP) is disbursed directly to tribal gatherers with 0% platform commission or intermediary deduction. Samagna provides digital traceability to uphold this statutory mandate.",
+    "sourceRef": "Odisha Forest & Tribal Ecosystem MSP Scheme Guidelines",
+    "roles": ["PUBLIC", "COLLECTOR", "SHG_FACILITATOR", "COLLECTION_MANAGER", "WAREHOUSE_MANAGER", "SUPERVISOR_ADMIN"],
+    "surfaces": ["all"],
+    "reviewed": true,
+    "version": "1.0",
+    "owner": "Governance",
+    "updatedAt": "2026-11-07"
+  },
+  {
+    "id": "faq-grievance-discrepancy",
+    "intent": "grievance_discrepancy",
+    "locale": "en",
+    "questions": [
+      "What happens if there is a weight discrepancy?",
+      "How do I file a grievance?",
+      "What is lot quarantine?",
+      "Who resolves weight disputes?"
+    ],
+    "answer": "If aggregation centre weight diverges beyond allowable tolerance from initial field weighment, the lot is placed in Quarantine Discrepancy status. The District DPO/Supervisor Admin reviews scale calibration and evidence photos before resolution, ensuring primary collectors are protected from arbitrary deductions.",
+    "sourceRef": "/admin#discrepancies",
+    "roles": ["COLLECTOR", "SHG_FACILITATOR", "COLLECTION_MANAGER", "WAREHOUSE_MANAGER", "SUPERVISOR_ADMIN"],
+    "surfaces": ["all"],
+    "reviewed": true,
+    "version": "1.0",
+    "owner": "Dispute Resolution",
+    "updatedAt": "2026-11-07"
+  }
+]

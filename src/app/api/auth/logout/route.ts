@@ -1,32 +1,41 @@
-import { NextResponse } from "next/server";
-import { createSupabaseServerClient } from "@/lib/supabase/server";
-import { isSupabaseAuthConfigured } from "@/lib/supabase/config";
-import { recordLoginAuditEvent } from "@/lib/auth/profile-sync";
+import { NextResponse } from 'next/server';
+import { SESSION_COOKIE_NAME } from '@/lib/server/auth';
+
+export const dynamic = 'force-dynamic';
 
 export async function POST() {
-  if (!isSupabaseAuthConfigured()) {
-    return NextResponse.json({ ok: true, redirectTo: "/login" });
-  }
+  const response = NextResponse.json({
+    success: true,
+    message: 'Logged out successfully. Local offline records in Dexie remain preserved.',
+  });
 
-  const supabase = await createSupabaseServerClient();
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
+  // Clear session cookie
+  response.cookies.set({
+    name: SESSION_COOKIE_NAME,
+    value: '',
+    httpOnly: true,
+    sameSite: 'lax',
+    secure: process.env.NODE_ENV === 'production',
+    path: '/',
+    maxAge: 0,
+    expires: new Date(0),
+  });
 
-  const { error } = await supabase.auth.signOut();
-  if (error) {
-    return NextResponse.json(
-      { error: "Unable to sign out cleanly. Please try again." },
-      { status: 500 },
-    );
-  }
+  return response;
+}
 
-  if (user?.email) {
-    await recordLoginAuditEvent({
-      attemptedIdentifier: user.email,
-      eventType: "LOGOUT",
-    });
-  }
-
-  return NextResponse.json({ ok: true, redirectTo: "/login" });
+export async function GET(req: Request) {
+  const url = new URL(req.url);
+  const response = NextResponse.redirect(new URL('/login?reason=loggedout', url.origin));
+  response.cookies.set({
+    name: SESSION_COOKIE_NAME,
+    value: '',
+    httpOnly: true,
+    sameSite: 'lax',
+    secure: process.env.NODE_ENV === 'production',
+    path: '/',
+    maxAge: 0,
+    expires: new Date(0),
+  });
+  return response;
 }

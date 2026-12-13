@@ -1,51 +1,74 @@
 # Dependencies
-/node_modules
 node_modules/
-/.pnp
-.pnp.*
-.yarn/*
-!.yarn/patches
-!.yarn/plugins
-!.yarn/releases
-!.yarn/versions
+.pnp
+.pnp.js
 
 # Testing
-/coverage
 coverage/
+playwright-report/
+test-results/
+blob-report/
 
-# Next.js / Build outputs
-/.next/
+# Next.js build output
 .next/
-/out/
 out/
-/build
 build/
 dist/
 
-# Environment variables (NEVER commit database URLs or secrets)
-.env
-.env*
-.env.local
-.env.*.local
-!.env.example
-
-# Generated Prisma artifacts
-src/generated/prisma/
-
-# Misc & OS
+# Misc & System
 .DS_Store
 Thumbs.db
 *.pem
 
-# Debug logs
+# Saved page artifacts
+*_files/
+*_files
+
+# Debug & Logs
+*.log
+*.log*
 npm-debug.log*
 yarn-debug.log*
 yarn-error.log*
-.pnpm-debug.log*
+
+# Environment files
+.env*
+!.env.example
+vercel-env.txt
 
 # Vercel
-.vercel
+.vercel/
 
-# TypeScript & Next
+# Hyperframes & Brag
+.hyperframes/
+**/composition/.hyperframes/
+
+# TypeScript
 *.tsbuildinfo
 next-env.d.ts
+
+# Tunnel binaries
+cloudflared.exe
+
+# IDE settings
+.vscode/
+
+# Local database files
+*.db
+*.sqlite
+*.sqlite3
+
+# Presentation & submission files
+*.pptx
+*.ppt
+SAMAGNA_PRESENTATION.pdf
+SAMAGNA_OFFICIAL_SUBMISSION.pdf
+SLIDE_BLUEPRINT.md
+presentation-assets/
+scripts/build-presentation.py
+scripts/capture-presentation-assets.mjs
+scripts/fill-official-template.py
+
+# Build & generator artifacts
+scripts/presentation_slides.html
+.vercel
