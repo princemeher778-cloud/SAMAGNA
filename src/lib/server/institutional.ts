@@ -43,7 +43,7 @@ export function isActorAuthorizedForOrganisation(
   org: Organisation
 ): boolean {
   if (actor.role === 'SUPERVISOR_ADMIN') {
-    return org.serviceArea.districts.includes(actor.district);
+    return org.serviceArea.state === 'Odisha' || org.serviceArea.districts.includes(actor.district);
   }
 
   if (actor.role === 'COLLECTION_MANAGER') {

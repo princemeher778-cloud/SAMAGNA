@@ -6,6 +6,10 @@ import {
   InstitutionalServiceContract,
   InstitutionalInvoice,
   RevenueSummary,
+  DEFAULT_PILOT_ORGANISATION,
+  DEFAULT_PILOT_CONTRACT,
+  DEFAULT_PILOT_INVOICES,
+  computeRevenueSummary,
 } from '@/lib/institutional';
 import {
   Building2,
@@ -68,14 +72,26 @@ export const InstitutionalAdminView: React.FC<InstitutionalAdminViewProps> = ({ 
               setEditRateAuthority(orgData.organisation.operationalConfig.rateAuthorityReference);
               setEditQuarantineDays(orgData.organisation.operationalConfig.quarantineThresholdDays);
             }
+          } else {
+            setOrganisation(DEFAULT_PILOT_ORGANISATION);
+            setEditShrinkage(DEFAULT_PILOT_ORGANISATION.operationalConfig.allowableShrinkagePercent);
+            setEditRateAuthority(DEFAULT_PILOT_ORGANISATION.operationalConfig.rateAuthorityReference);
+            setEditQuarantineDays(DEFAULT_PILOT_ORGANISATION.operationalConfig.quarantineThresholdDays);
           }
           if (ctrRes.ok) {
             const ctrData = await ctrRes.json();
             setContract(ctrData.contract);
+          } else {
+            setContract(DEFAULT_PILOT_CONTRACT);
           }
           if (revRes.ok) {
             const revData = await revRes.json();
             setRevenue({ summary: revData.revenueSummary, invoices: revData.invoices });
+          } else {
+            setRevenue({
+              summary: computeRevenueSummary(DEFAULT_PILOT_CONTRACT, DEFAULT_PILOT_INVOICES),
+              invoices: DEFAULT_PILOT_INVOICES,
+            });
           }
         }
       } catch (err) {

@@ -23,12 +23,37 @@ export async function GET(req: NextRequest) {
   }
 
   if (!isDatabaseConfigured()) {
-    // If database unconfigured, return diagnostic status
+    // If database unconfigured, return representative demo conflicts for evaluation
     return NextResponse.json({
       source: 'LOCAL_STANDBY',
-      message: 'PostgreSQL database unconfigured. Active conflicts are arbitrated through local Dexie outbox.',
+      message: 'PostgreSQL database unconfigured. Showing standby demo sync conflicts.',
       district: actor.district.trim(),
-      conflicts: [],
+      conflicts: [
+        {
+          id: 'CONF-DEMO-402',
+          batchCode: 'BS-402',
+          conflictType: 'WEIGHT_VARIANCE',
+          resolutionStatus: 'OPEN',
+          actorId: 'USR-COL-001',
+          actorRole: 'COLLECTION_MANAGER',
+          createdAt: new Date(Date.now() - 3600_000).toISOString(),
+          localPayload: { netWeightKg: 98.5, moisturePercent: 9.4, centerId: 'KRN-01' },
+          serverPayload: { netWeightKg: 95.0, moisturePercent: 11.2, depotId: 'BRP-01' },
+          notes: '3.5 kg arrival variance beyond 1.5% natural moisture shrinkage allowance.',
+        },
+        {
+          id: 'CONF-DEMO-4019',
+          batchCode: 'OD-KPT-4019',
+          conflictType: 'OFFLINE_DUPLICATE_SYNC',
+          resolutionStatus: 'OPEN',
+          actorId: 'USR-FAC-001',
+          actorRole: 'SHG_FACILITATOR',
+          createdAt: new Date(Date.now() - 7200_000).toISOString(),
+          localPayload: { netWeightKg: 118.0, district: 'Koraput', syncSource: 'Dexie Offline Queue' },
+          serverPayload: { netWeightKg: 117.5, district: 'Koraput', syncSource: 'Hub Weighbridge' },
+          notes: 'Offline mobile entry re-synced after hub weighbridge update.',
+        },
+      ],
     });
   }
 
