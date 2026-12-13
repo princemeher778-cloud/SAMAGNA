@@ -13,6 +13,7 @@
 export const ROLE_ALLOWED_PREFIXES: Record<string, string[]> = {
   SUPERVISOR_ADMIN: [
     '/admin',
+    '/community',
     '/inventory',
     '/collection',
     '/collector',
@@ -31,9 +32,9 @@ export const ROLE_ALLOWED_PREFIXES: Record<string, string[]> = {
     '/settings',
   ],
   WAREHOUSE_MANAGER: ['/inventory', '/verify', '/demo', '/processing', '/logistics', '/store'],
-  COLLECTION_MANAGER: ['/collection', '/verify', '/demo', '/logistics', '/store'],
-  COLLECTOR: ['/collector', '/verify', '/demo', '/store'],
-  SHG_FACILITATOR: ['/facilitator', '/collector', '/verify', '/demo', '/store'],
+  COLLECTION_MANAGER: ['/collection', '/community', '/verify', '/demo', '/logistics', '/store'],
+  COLLECTOR: ['/collector', '/community', '/verify', '/demo', '/store'],
+  SHG_FACILITATOR: ['/facilitator', '/collector', '/community', '/verify', '/demo', '/store'],
 };
 
 export function getDefaultDestinationForRole(role: string): string {

@@ -112,12 +112,16 @@ export async function POST(req: NextRequest) {
     token, // Also return in body for mobile / API client bearer auth
   });
 
+  const isHttpsRequest =
+    req.nextUrl.protocol === 'https:' ||
+    req.headers.get('x-forwarded-proto')?.split(',')[0].trim() === 'https';
+
   response.cookies.set({
     name: SESSION_COOKIE_NAME,
     value: token,
     httpOnly: true,
     sameSite: 'lax',
-    secure: process.env.NODE_ENV === 'production',
+    secure: isHttpsRequest,
     path: '/',
     maxAge: SESSION_MAX_AGE_SECONDS,
   });
