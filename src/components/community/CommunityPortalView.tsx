@@ -109,6 +109,58 @@ const INITIAL_RECORDS: CommunityBatchRecord[] = [
     status: 'Pending Check',
     recordedAt: 'Yesterday, 02:05 PM',
   },
+  {
+    id: 'rec-5',
+    batchCode: 'OD-RYG-4038',
+    produce: 'Stick Lac',
+    collectorName: 'Kamala Kondh',
+    shgName: 'Niyamgiri Van SHG',
+    district: 'Rayagada',
+    centre: 'Bissamcuttack Hub',
+    weightKg: 35.0,
+    ratePerKg: 275,
+    status: 'Settled',
+    recordedAt: 'Yesterday, 11:30 AM',
+  },
+  {
+    id: 'rec-6',
+    batchCode: 'OD-KLH-4045',
+    produce: 'Amla (Dried)',
+    collectorName: 'Bhimsen Majhi',
+    shgName: 'Lanjigarh Forest Producers',
+    district: 'Kalahandi',
+    centre: 'Bhawanipatna Centre',
+    weightKg: 94.0,
+    ratePerKg: 65,
+    status: 'Verified',
+    recordedAt: '2 days ago, 03:45 PM',
+  },
+  {
+    id: 'rec-7',
+    batchCode: 'OD-MLK-4051',
+    produce: 'Wild Forest Honey',
+    collectorName: 'Parbati Kirsani',
+    shgName: 'Chitrakonda Mahila SHG',
+    district: 'Malkangiri',
+    centre: 'Balimela Collection Point',
+    weightKg: 28.5,
+    ratePerKg: 320,
+    status: 'Settled',
+    recordedAt: '2 days ago, 10:15 AM',
+  },
+  {
+    id: 'rec-8',
+    batchCode: 'OD-KND-4059',
+    produce: 'Mahua Flower (Dried)',
+    collectorName: 'Raghunath Pradhan',
+    shgName: 'Kandhamal Van Samiti',
+    district: 'Kandhamal',
+    centre: 'G. Udayagiri Centre',
+    weightKg: 132.0,
+    ratePerKg: 58,
+    status: 'Verified',
+    recordedAt: '3 days ago, 01:20 PM',
+  },
 ];
 
 const MARKET_PRICES: MarketPriceItem[] = [
@@ -839,12 +891,28 @@ export function CommunityPortalView() {
                   <p className="font-medium text-forest">Sal Seeds (Cleaned) — 500 kg</p>
                   <p className="text-xs text-charcoal">Destination: Koraput Regional Depot • ₹47/kg</p>
                 </div>
+                <div className="p-4 rounded-xl bg-cream/60 border border-soft-border space-y-1.5">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="font-mono text-xs font-semibold">ORD-OD-8809</span>
+                    <StatusBadge variant="warning">In Transit</StatusBadge>
+                  </div>
+                  <p className="font-medium text-forest">Deseeded Tamarind — 300 kg</p>
+                  <p className="text-xs text-charcoal">Destination: Berhampur Spice Cluster • ₹96/kg</p>
+                </div>
+                <div className="p-4 rounded-xl bg-cream/60 border border-soft-border space-y-1.5">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="font-mono text-xs font-semibold">ORD-OD-8796</span>
+                    <StatusBadge variant="success">Delivered</StatusBadge>
+                  </div>
+                  <p className="font-medium text-forest">Stick Lac — 120 kg</p>
+                  <p className="text-xs text-charcoal">Destination: Rourkela Herbal Extractors • ₹285/kg</p>
+                </div>
               </div>
             </Card>
           )}
 
           {activeSection === 'shg' && (
-            <Card className="p-6 bg-warm-white border border-soft-border space-y-4">
+            <Card className="p-6 bg-warm-white border border-soft-border space-y-5">
               <h2 className="font-serif text-xl text-forest">SHG &amp; Payment Details</h2>
               <p className="text-sm text-charcoal">
                 Direct-to-account MSP settlements with zero intermediary deductions.
@@ -859,9 +927,45 @@ export function CommunityPortalView() {
                   <p className="font-medium text-forest mt-0.5">Direct Bank Transfer (DBT)</p>
                 </div>
                 <div className="p-4 rounded-xl bg-cream/60 border border-soft-border">
-                  <p className="text-xs text-charcoal">Last Payout</p>
-                  <p className="font-medium text-emerald-700 mt-0.5">₹13,600 • Settled</p>
+                  <p className="text-xs text-charcoal">Total Settled (Demo)</p>
+                  <p className="font-medium text-emerald-700 mt-0.5">₹32,345 • 0% Deduction</p>
                 </div>
+              </div>
+              <div className="overflow-x-auto rounded-xl border border-soft-border">
+                <table className="w-full text-left text-sm">
+                  <thead className="bg-cream/80 border-b border-soft-border text-xs uppercase text-charcoal">
+                    <tr>
+                      <th className="px-4 py-2.5 font-semibold">DBT Ref</th>
+                      <th className="px-4 py-2.5 font-semibold">SHG / Group</th>
+                      <th className="px-4 py-2.5 font-semibold">Batch</th>
+                      <th className="px-4 py-2.5 font-semibold text-right">Amount</th>
+                      <th className="px-4 py-2.5 font-semibold">Status</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-soft-border">
+                    <tr>
+                      <td className="px-4 py-2.5 font-mono text-xs">UTR-OD-90412</td>
+                      <td className="px-4 py-2.5">Maa Tarini SHG</td>
+                      <td className="px-4 py-2.5 font-mono text-xs">OD-KND-4012</td>
+                      <td className="px-4 py-2.5 text-right font-medium">₹13,600</td>
+                      <td className="px-4 py-2.5"><StatusBadge variant="success">Settled</StatusBadge></td>
+                    </tr>
+                    <tr>
+                      <td className="px-4 py-2.5 font-mono text-xs">UTR-OD-90388</td>
+                      <td className="px-4 py-2.5">Niyamgiri Van SHG</td>
+                      <td className="px-4 py-2.5 font-mono text-xs">OD-RYG-4038</td>
+                      <td className="px-4 py-2.5 text-right font-medium">₹9,625</td>
+                      <td className="px-4 py-2.5"><StatusBadge variant="success">Settled</StatusBadge></td>
+                    </tr>
+                    <tr>
+                      <td className="px-4 py-2.5 font-mono text-xs">UTR-OD-90341</td>
+                      <td className="px-4 py-2.5">Chitrakonda Mahila SHG</td>
+                      <td className="px-4 py-2.5 font-mono text-xs">OD-MLK-4051</td>
+                      <td className="px-4 py-2.5 text-right font-medium">₹9,120</td>
+                      <td className="px-4 py-2.5"><StatusBadge variant="success">Settled</StatusBadge></td>
+                    </tr>
+                  </tbody>
+                </table>
               </div>
             </Card>
           )}
